@@ -426,7 +426,19 @@ async def auth(request, roles=USE):
 
 @app.get('/')
 async def index():
+    """Startseite: das JARVIS-HUD."""
+    return FileResponse(ROOT / 'hud.html')
+
+
+@app.get('/dashboard')
+async def dashboard():
+    """Volles Dashboard: Geräte koppeln, Gedächtnis, Einstellungen, Telemetrie."""
     return FileResponse(ROOT / 'index.html')
+
+
+@app.get('/hud.js')
+async def hud_script():
+    return FileResponse(ROOT / 'hud.js', media_type='application/javascript')
 
 
 @app.get('/voice.js')
