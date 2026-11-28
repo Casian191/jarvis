@@ -65,9 +65,9 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [ ] Live-Test mit echtem Mikrofon (braucht neuen Groq-Key).
 
 ### M4 – Gedächtnis-Verwaltung
-- [ ] Dashboard-Seite: Liste, Suche, Bearbeiten, Löschen, Kategorien.
-- [ ] „JARVIS, vergiss das“ bezieht sich auf das zuletzt Gespeicherte/Besprochene.
-- [ ] Tägliches Backup (MySQL-Dump), Export/Import.
+- [x] Dashboard-Seite „Gedächtnis“: Liste, Suche, Bearbeiten, Löschen, Kategorien, neue Einträge.
+- [x] „JARVIS, vergiss das“ löscht den zuletzt in diesem Gespräch gespeicherten Eintrag (sonst fragt JARVIS nach).
+- [x] Tägliches Backup als JSON (SQLite und MySQL) plus SQLite-Dateikopie, 14 Stück; Export/Import (Import lehnt Geheimnisse ab).
 
 ### M5 – Root-Server einrichten
 - [ ] Installationsskript für Linux: Python, MariaDB/MySQL, Caddy (automatisches HTTPS), Tailscale, systemd-Dienst.

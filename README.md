@@ -5,6 +5,8 @@
 > **Neu seit M2:** Geräte koppeln per Einmal-Code (Dashboard → Einstellungen → Geräte koppeln), Rollen `owner` / `device` / `readonly` / `agent`, Not-Aus „Stopp JARVIS“ (Sprache, Stopp-Taste oder `POST /api/stop`), freigegebene Ordner über `JARVIS_ALLOWED_DIRS`, neuer **Windows-Agent** `windows_agent.py` (WebSocket `/ws/agent`, ausgehende Verbindung, lokales Protokoll `data/agent_actions.log`). Koppeln: `python windows_agent.py --pair CODE --server https://…`, starten: `START_WINDOWS_AGENT.cmd`. Auf dem Server `JARVIS_PC_REMOTE=true` setzen.
 >
 > **Neu seit M3:** `voice_client.py` – „Hey JARVIS“ lokal (openWakeWord), Antwort auf demselben Gerät, Folgefragen ohne Wake Word, automatischer Schlafmodus nach `JARVIS_SLEEP_TIMEOUT` Sekunden, „JARVIS, schlafen/Ruhemodus“, Unterbrechen mit „Hey JARVIS“. Einmalig: `python voice_client.py --setup`, dann `python voice_client.py` (oder `--keyboard` für Enter statt Wake Word, `--list-mics` / `--mic` für die Mikrofonwahl).
+>
+> **Neu seit M4:** Dashboard-Taste **Gedächtnis**: suchen, bearbeiten, löschen, neue Einträge, Export/Import, „Jetzt sichern“. Automatische tägliche Sicherung in `data/backups` (14 Stück). „JARVIS, vergiss das“ löscht die zuletzt gespeicherte Information. API: `GET/POST /api/memory`, `POST /api/memory/delete`, `GET /api/memory/export`, `POST /api/memory/import`, `GET/POST /api/backups`.
 
 **Aktueller Start:** `python main.py` startet die Sprachwebsite mit Groq und dauerhaft gespeicherten Hintergrundaufgaben. Aktuelle Anleitung: [WEBSITE.md](WEBSITE.md). Für direkte PC-Sprache ohne Browser: `python main.py --voice`, siehe [STARTEN.md](STARTEN.md).
 

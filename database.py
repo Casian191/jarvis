@@ -115,6 +115,61 @@ class Database:
         with self.lock, self.engine.begin() as con:
             con.execute(delete(memories))
 
+    def memory_list(self, query=''):
+        with self.engine.connect() as con:
+            rows = con.execute(select(memories).order_by(memories.c.updated.desc())).mappings().all()
+        needle = query.casefold()
+        return [dict(row) for row in rows
+                if needle in (row['key'] + ' ' + row['value'] + ' ' + row['category']).casefold()]
+
+    def import_memories(self, items, overwrite=False):
+        """items: {key: {value, category}} oder [{key, value, category}]. Liefert Anzahl übernommener Einträge."""
+        if isinstance(items, dict):
+            items = [{'key': k, **v} for k, v in items.items() if isinstance(v, dict)]
+        if not isinstance(items, list):
+            raise ValueError('Ungültiges Importformat.')
+        existing = self.memory_all()
+        count = 0
+        for item in items[:5000]:
+            if not isinstance(item, dict):
+                continue
+            key, value = str(item.get('key', ''))[:200].strip(), str(item.get('value', ''))[:4000]
+            if not key or not value or (key in existing and not overwrite):
+                continue
+            self.memory_put(key, value, str(item.get('category') or 'USER')[:50])
+            count += 1
+        return count
+
+    def export_data(self):
+        with self.engine.connect() as con:
+            chat = con.execute(select(messages).order_by(messages.c.id.desc()).limit(5000)).mappings().all()
+            config = con.execute(select(settings)).mappings().all()
+        return {'format': 'jarvis-backup', 'version': 1, 'created': time.time(),
+                'memories': self.memory_list(),
+                'settings': {row['key']: json.loads(row['value']) for row in config},
+                'messages': [dict(row) for row in reversed(chat)]}
+
+    def backup(self, folder, keep=14):
+        """Sicherung als JSON (funktioniert mit SQLite und MySQL) plus Kopie der SQLite-Datei."""
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        target = folder / ('jarvis-' + stamp + '.json')
+        target.write_text(json.dumps(self.export_data(), ensure_ascii=False, indent=1), encoding='utf-8')
+        if self.backend == 'sqlite':
+            import sqlite3
+            raw = self.engine.raw_connection()
+            copy = sqlite3.connect(folder / ('jarvis-' + stamp + '.db'))
+            try:
+                raw.driver_connection.backup(copy)
+            finally:
+                copy.close()
+                raw.close()
+        for pattern in ('jarvis-*.json', 'jarvis-*.db'):
+            for old in sorted(folder.glob(pattern))[:-keep]:
+                old.unlink(missing_ok=True)
+        return target
+
     def import_json_memory(self, path):
         """Übernimmt ein altes data/memory.json einmalig; die Datei wird umbenannt, nicht gelöscht."""
         path = Path(path)

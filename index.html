@@ -135,7 +135,7 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
   <div><b id="s-cores">–</b><span>Kerne</span></div>
  </footer>
 
- <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
+ <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="memoryOpen">Gedächtnis</button><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
 <p id="privacyNote">Du sprichst, JARVIS antwortet. Audio zur Erkennung geht an den eingestellten KI-Anbieter; Conrad wird über Edge-TTS erzeugt. Bildschirmaufnahmen benötigen Freigabe. Linphone-Anrufe sind separat vom Dashboard.</p></main>
 
 <dialog id="dlg">
@@ -157,6 +157,27 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
    <label for="pairRedeem">Dieses Gerät mit einem Code koppeln</label><input id="pairRedeem" maxlength="20" autocomplete="off" placeholder="Code vom Haupt-Dashboard">
    <div class="a"><button type="button" id="pairRedeemButton">Koppeln</button></div>
   </details></form>
+</dialog>
+
+<dialog id="memDlg" style="width:min(96vw,720px)">
+ <h2 style="color:var(--b2);font-size:17px">Gedächtnis</h2>
+ <p class="hint">Alles, was JARVIS sich dauerhaft merkt. Hier suchen, bearbeiten oder löschen – per Sprache geht auch „JARVIS, vergiss das“.</p>
+ <label for="memSearch">Suchen</label><input id="memSearch" type="search" placeholder="Stichwort, Wert oder Kategorie">
+ <div id="memEntries" style="max-height:45vh;overflow:auto;margin-top:8px"></div>
+ <details><summary>Neue Erinnerung</summary>
+  <label for="memKey">Bezeichnung</label><input id="memKey" maxlength="200" placeholder="z. B. wohnort">
+  <label for="memValue">Inhalt</label><input id="memValue" maxlength="4000" placeholder="z. B. Knittelfeld">
+  <label for="memCategory">Kategorie</label><select id="memCategory"><option>USER</option><option>PROJEKTE</option><option>GERÄTE</option><option>EINSTELLUNGEN</option><option>ENTSCHEIDUNGEN</option></select>
+  <div class="a"><button type="button" id="memAdd">Speichern</button></div>
+ </details>
+ <details id="memBackupSection"><summary>Sicherung, Export und Import</summary>
+  <p class="hint">JARVIS sichert automatisch einmal täglich (die letzten 14 Sicherungen bleiben in data/backups).</p>
+  <div class="a"><button type="button" id="memBackup">Jetzt sichern</button><button type="button" id="memExport">Exportieren</button></div>
+  <label for="memImportFile">Importieren (JSON-Export)</label><input id="memImportFile" type="file" accept="application/json,.json">
+  <div id="memBackups"></div>
+ </details>
+ <p id="memNotice" class="hint" aria-live="polite"></p>
+ <div class="a"><button type="button" id="memClose">Schließen</button></div>
 </dialog>
 
 
@@ -219,4 +240,4 @@ const syncChannel=new BroadcastChannel('jarvis-core');
 if(visualOnly){syncChannel.onmessage=e=>{state=e.data.state;$('voiceStatus').textContent=e.data.text;$('state').textContent=e.data.label;$('callState').textContent=e.data.call};}
 else setInterval(()=>syncChannel.postMessage({state,text:$('voiceStatus').textContent,label:$('state').textContent,call:$('callState').textContent}),250);
 $('secondScreen').onclick=()=>window.open('/?core=1','jarvis-core','popup,width=900,height=650');
-</script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script></body></html>
+</script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script><script src="/memory.js"></script></body></html>

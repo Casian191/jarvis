@@ -126,11 +126,13 @@ async def run_background(prompt):
 async def lifespan(app):
     worker = asyncio.create_task(tasks.loop(run_background))
     call_worker = asyncio.create_task(calls.loop(prepare_call))
+    backup_worker = asyncio.create_task(daily_backup_loop())
     try:
         yield
     finally:
         worker.cancel()
         call_worker.cancel()
+        backup_worker.cancel()
         with suppress(asyncio.CancelledError):
             await worker
         with suppress(asyncio.CancelledError):
@@ -144,6 +146,9 @@ pending_actions = {}
 sleeping_sessions = set()
 speech_turns = SpeechTurns()
 settings_lock = asyncio.Lock()
+last_memory = {}   # Sitzung -> zuletzt gespeicherter Gedächtnis-Schlüssel (für „Vergiss das“)
+FORGET_THAT = {'vergiss das', 'jarvis vergiss das', 'vergiss das jarvis', 'vergiss das wieder', 'jarvis vergiss das wieder',
+               'lösch das wieder', 'lösche das wieder', 'vergiss das bitte', 'bitte vergiss das'}
 session_locks = {}
 rate = []
 speech_rate = []
@@ -644,6 +649,11 @@ async def dashboard_script():
     return FileResponse(ROOT/'dashboard.js',media_type='application/javascript')
 
 
+@app.get('/memory.js')
+async def memory_script():
+    return FileResponse(ROOT/'memory.js',media_type='application/javascript')
+
+
 @app.get('/devices.js')
 async def devices_script():
     return FileResponse(ROOT/'devices.js',media_type='application/javascript')
@@ -682,6 +692,112 @@ async def cancel_task(body: CancelTask, request: Request):
 async def action_history(request: Request):
     await auth(request, VIEW)
     return await asyncio.to_thread(db.actions, 100)
+
+
+# --- Gedächtnis-Verwaltung und Sicherungen ---------------------------
+BACKUP_DIR = ROOT / 'data' / 'backups'
+
+
+class MemoryItem(Model):
+    key: str = Field(min_length=1, max_length=200)
+    value: str = Field(min_length=1, max_length=4000)
+    category: str = Field(default='USER', max_length=50)
+
+
+class MemoryKey(Model):
+    key: str = Field(min_length=1, max_length=200)
+
+
+class MemoryImport(Model):
+    memories: dict | list
+    overwrite: bool = False
+
+
+@app.get('/api/memory')
+async def memory_overview(request: Request, q: str = ''):
+    await auth(request)
+    return await asyncio.to_thread(db.memory_list, q[:200])
+
+
+@app.post('/api/memory')
+async def memory_save(body: MemoryItem, request: Request):
+    who = await auth(request)
+    try:
+        result = await asyncio.to_thread(memory.put, body.key.strip(), body.value, body.category.strip().upper() or 'USER')
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    log_action('memory', who['kind'], 'memory_saved_manually', {'key': body.key}, result)
+    return result
+
+
+@app.post('/api/memory/delete')
+async def memory_remove(body: MemoryKey, request: Request):
+    who = await auth(request)
+    result = await asyncio.to_thread(memory.delete, body.key)
+    if not result['deleted']:
+        raise HTTPException(404, 'Erinnerung nicht gefunden.')
+    log_action('memory', who['kind'], 'memory_deleted_manually', {'key': body.key}, result)
+    return result
+
+
+@app.get('/api/memory/export')
+async def memory_export(request: Request):
+    await auth(request, OWNER)
+    data = await asyncio.to_thread(db.export_data)
+    return JSONResponse(data, headers={'Content-Disposition': 'attachment; filename="jarvis-gedaechtnis.json"'})
+
+
+@app.post('/api/memory/import')
+async def memory_import(body: MemoryImport, request: Request):
+    await auth(request, OWNER)
+    items = body.memories
+    if isinstance(items, list) or 'memories' not in items:
+        source = items
+    else:
+        source = items['memories']
+    blocked = [i for i in (source if isinstance(source, list) else [{'key': k, **v} for k, v in source.items() if isinstance(v, dict)])
+               if isinstance(i, dict) and re.search(r'password|passwort|api.?key|token|secret|gsk_', str(i.get('key', '')) + ' ' + str(i.get('value', '')), re.I)]
+    if blocked:
+        raise HTTPException(400, 'Import enthält Geheimnisse (Passwörter/Keys) und wurde abgelehnt.')
+    try:
+        count = await asyncio.to_thread(db.import_memories, source, body.overwrite)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    log_action('memory', 'owner', 'memory_import', {'overwrite': body.overwrite}, {'imported': count})
+    return {'imported': count}
+
+
+def list_backups():
+    if not BACKUP_DIR.exists():
+        return []
+    return [{'name': p.name, 'size': p.stat().st_size, 'created': p.stat().st_mtime}
+            for p in sorted(BACKUP_DIR.glob('jarvis-*.json'), reverse=True)]
+
+
+@app.get('/api/backups')
+async def backups(request: Request):
+    await auth(request, OWNER)
+    return list_backups()
+
+
+@app.post('/api/backups')
+async def backup_now(request: Request):
+    await auth(request, OWNER)
+    path = await asyncio.to_thread(db.backup, BACKUP_DIR)
+    log_action('backup', 'owner', 'backup_created', {}, {'file': path.name})
+    return {'created': path.name}
+
+
+async def daily_backup_loop():
+    """Einmal pro Tag automatisch sichern (die letzten 14 Sicherungen bleiben)."""
+    while True:
+        try:
+            today = time.strftime('%Y%m%d')
+            if not any(item['name'].startswith('jarvis-' + today) for item in list_backups()):
+                await asyncio.to_thread(db.backup, BACKUP_DIR)
+        except Exception:
+            pass
+        await asyncio.sleep(3600)
 
 
 # --- Geräte koppeln und verwalten ------------------------------------
@@ -863,6 +979,15 @@ async def handle_chat(body):
             forget_session()
             pending_actions.clear()
             return {'answer': 'Sir, mein gespeichertes Gedächtnis und der Gesprächskontext wurden zurückgesetzt.', 'actions': []}
+        if not background_mode.get() and sleep_mode.normalize(body.text) in FORGET_THAT:
+            key = last_memory.pop(body.session, None)
+            if key:
+                result = await asyncio.to_thread(memory.delete, key)
+                log_action(body.session, body.input_device, 'memory_delete', {'key': key}, result)
+                answer = ('Vergessen, Sir: „' + key + '“ ist gelöscht.') if result['deleted'] else 'Dieser Eintrag war bereits gelöscht, Sir.'
+                remember_turn(body.session, body.text, answer, body.input_device)
+                return {'answer': answer, 'actions': [{'tool': 'memory_delete', 'result': result}]}
+            body.text += ' (Gemeint ist die zuletzt besprochene Information. Lösche sie mit memory_delete, falls sie im Gedächtnis steht; frage nach, wenn unklar.)'
         if not background_mode.get() and body.text.casefold().strip(' .!?') in ('aufwachen jarvis','jarvis aufwachen'):
             return {'answer':'Ich bin da, Sir.','actions':[]}
         if not background_mode.get() and body.text.casefold().strip(' .!?') in ('herunterfahren abbrechen','shutdown abbrechen'):
@@ -966,6 +1091,10 @@ async def handle_chat(body):
                         except Exception as error:
                             result = {'error': str(error)[:200] if isinstance(error, ValueError) else 'Tool fehlgeschlagen oder Zeitlimit erreicht.'}
                         log_action(body.session, body.input_device, name, args if isinstance(args, dict) else {}, result)
+                        if name in ('memory_create', 'memory_update') and isinstance(result, dict) and result.get('saved'):
+                            if body.session not in last_memory and len(last_memory) >= 200:
+                                last_memory.pop(next(iter(last_memory)))
+                            last_memory[body.session] = result['saved']
                         actions.append({'tool': name, 'result': result})
                         messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': json.dumps(result, ensure_ascii=False)})
         except httpx.HTTPError:
