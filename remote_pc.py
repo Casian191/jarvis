@@ -6,7 +6,8 @@ import uuid
 
 PC_TOOLS={'open_camera','list_apps','open_app','open_url','search_web','device_info','list_windows','window_action',
           'screen_info','pc_click','pc_type_text','pc_media','list_dir','read_file','write_file',
-          'edit_file','check_python','shutdown_pc','cancel_shutdown','capture_screen','list_allowed_folders'}
+          'edit_file','check_python','shutdown_pc','cancel_shutdown','capture_screen','list_allowed_folders',
+          'internet_call_owner'}
 lock=threading.RLock()
 jobs={}
 last_seen=0.0

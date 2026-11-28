@@ -79,8 +79,11 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [ ] Mehrstufiger Plan mit Zwischenbericht; riskante Schritte warten auf deine Bestätigung.
 
 ### M7 – Telefonie
-- [ ] Bestehende Linphone-Lösung (`linphone_jarvis.py`, Windows-SDK) vorerst auf dem PC weiterbetreiben.
-- [ ] Server-Variante: SIP-Konto auf dem Root-Server, JARVIS nimmt Anrufe an (Linux-fähige SIP-Bibliothek).
+- [x] `linphone_jarvis.py` läuft auf dem PC und kann jetzt mit dem Root-Server gekoppelt werden (`--pair CODE --server …`); lokal funktioniert er weiter wie bisher.
+- [x] Im Anruf: „Stopp JARVIS“ (Not-Aus), „Auflegen“, „JARVIS, Ruhemodus“. Telefonstatus wird an den Server gemeldet (`/api/phone/status`).
+- [x] „Ruf mich über Linphone an“ (`internet_call_owner`) läuft auf dem Server über den Windows-Agent.
+- [ ] Server-Variante ohne PC: SIP-Konto direkt auf dem Root-Server (Linux-fähige SIP-Bibliothek) – später.
+- [ ] Live-Anruf testen (braucht neuen Groq-Key).
 - [ ] Echte Telefonnummer nur über einen SIP-Anbieter möglich (meist wenige € pro Monat) – optional.
 
 ### M8 – iPhone

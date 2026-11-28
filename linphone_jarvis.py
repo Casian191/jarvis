@@ -1,26 +1,85 @@
-"""Linphone-SDK: eigener Anrufer, automatische Audioannahme, Conrad im RTP-Anruf."""
+"""Linphone-SDK: eigener Anrufer, automatische Audioannahme, Conrad im RTP-Anruf.
+
+Läuft auf dem Windows-PC (braucht die Linphone-App/SDK). Zwei Betriebsarten:
+- lokal:   JARVIS läuft auf demselben PC (Standard, wie bisher)
+- Server:  einmal koppeln, dann gehen Spracherkennung und Antworten über den Root-Server:
+           python linphone_jarvis.py --pair CODE --server https://dein-server.de
+           (Code im Dashboard erzeugen: Typ „iPhone“, Rechte „Benutzen“)
+Im Anruf: „Stopp JARVIS“ bricht alle Aufträge ab, „Auflegen“ beendet das Gespräch.
+"""
 import argparse
 import asyncio
 import configparser
 import ctypes as C
 import io
+import json
 import math
 import os
 from pathlib import Path
 import re
 import struct
 import tempfile
+import threading
 import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-import main
 import sleep_mode
 import speech_output
 import phone_status
 
 P=C.c_void_p; S=C.c_char_p; I=C.c_int
+ROOT=Path(__file__).resolve().parent
+PHONE_CONFIG=ROOT/'data'/'phone.json'
+HANGUP={'auflegen','anruf beenden','gespräch beenden','jarvis auflegen','leg auf'}
+
+
+def backend():
+    """Ziel für Spracherkennung und Antworten: gekoppelter Server oder das lokale JARVIS im selben Prozess."""
+    if PHONE_CONFIG.exists():
+        data=json.loads(PHONE_CONFIG.read_text(encoding='utf-8'))
+        return {'base':data['server'],'token':data['token'],'transport':None,'remote':True}
+    url=os.environ.get('JARVIS_PHONE_BACKEND_URL','')
+    if url and url!='http://127.0.0.1:8000':
+        raise RuntimeError('Für einen entfernten Server den Telefon-Agent koppeln (--pair CODE --server …).')
+    import main
+    return {'base':url or 'http://localhost','token':main.TOKEN,
+            'transport':None if url else httpx.ASGITransport(app=main.app),'remote':False}
+
+
+def pair(code,server):
+    from windows_agent import base_url
+    url=base_url(server)
+    response=httpx.post(url+'/api/devices/pair',json={'code':code},timeout=15,verify=os.environ.get('JARVIS_SERVER_CA') or True)
+    data=response.json() if response.headers.get('content-type','').startswith('application/json') else {}
+    if response.status_code!=200:raise SystemExit('Kopplung fehlgeschlagen: '+str(data.get('detail',response.status_code)))
+    if data.get('role')!='device':raise SystemExit('Im Dashboard Rechte „Benutzen“ wählen (kein Agent, nicht nur ansehen).')
+    PHONE_CONFIG.parent.mkdir(parents=True,exist_ok=True)
+    PHONE_CONFIG.write_text(json.dumps({'server':url,'token':data['token'],'device_id':data['device_id']}),encoding='utf-8')
+    print('Telefon-Agent gekoppelt als „'+data['name']+'“. Start mit: python linphone_jarvis.py --ask-password')
+
+
+class StatusReporter:
+    """Meldet dem Root-Server alle 3 Sekunden den Telefonstatus (nur den Status, keine Gesprächsinhalte)."""
+    def __init__(self,target):
+        self.target,self.state,self.running=target,'starting',True
+        if target['remote']:threading.Thread(target=self._loop,daemon=True).start()
+
+    def _loop(self):
+        with httpx.Client(base_url=self.target['base'],headers={'Authorization':'Bearer '+self.target['token']},timeout=5,
+                          verify=os.environ.get('JARVIS_SERVER_CA') or True) as client:
+            while self.running:
+                try:client.post('/api/phone/status',json={'state':self.state})
+                except httpx.HTTPError:pass
+                time.sleep(3)
+
+    def close(self):
+        self.state='offline';self.running=False
+        if self.target['remote']:
+            try:httpx.post(self.target['base']+'/api/phone/status',json={'state':'offline'},timeout=3,
+                           headers={'Authorization':'Bearer '+self.target['token']},verify=os.environ.get('JARVIS_SERVER_CA') or True)
+            except httpx.HTTPError:pass
 
 
 def caller_allowed(user,domain,target):
@@ -141,6 +200,8 @@ class PhoneBot:
         self.phone_state='registering';self.last_status=0
         self.session='linphone-'+str(time.time_ns());self.cursor=0;self.frames=bytearray();self.voiced=0;self.last_voice=0
         self.pool=ThreadPoolExecutor(max_workers=1)
+        self.server=backend()
+        self.reporter=StatusReporter(self.server)
         self.record=self.temp/'incoming.wav'
         factory=self.api.linphone_factory_get()
         self.api.linphone_factory_set_data_dir(factory,str(self.temp).encode())
@@ -222,11 +283,9 @@ class PhoneBot:
         return ('audio',path)
 
     async def api_turn(self,audio):
-        backend=os.environ.get('JARVIS_PHONE_BACKEND_URL','')
-        if backend and backend!='http://127.0.0.1:8000':
-            raise RuntimeError('Telefonagent akzeptiert nur das lokale Dashboard als Backend.')
-        transport=None if backend else httpx.ASGITransport(app=main.app)
-        async with httpx.AsyncClient(transport=transport,base_url=backend or 'http://localhost',headers={'Authorization':'Bearer '+main.TOKEN},timeout=120) as client:
+        target=self.server
+        async with httpx.AsyncClient(transport=target['transport'],base_url=target['base'],headers={'Authorization':'Bearer '+target['token']},
+                                     timeout=120,verify=os.environ.get('JARVIS_SERVER_CA') or True) as client:
             response=await client.post('/api/transcribe',content=audio,headers={'Content-Type':'audio/wav'})
             if response.status_code!=200:raise RuntimeError('Spracherkennung fehlgeschlagen (HTTP '+str(response.status_code)+').')
             text=response.json()['text'].strip()
@@ -234,7 +293,10 @@ class PhoneBot:
                 print('Keine Sprache im Telefonabschnitt erkannt.',flush=True)
                 return None
             print('Telefonsprache erkannt; JARVIS verarbeitet die Anfrage.',flush=True)
-            if text.casefold().strip(' .!?') in ('auflegen','anruf beenden','gespräch beenden'):return ('hangup',None)
+            if sleep_mode.normalize(text) in HANGUP:return ('hangup',None)
+            if sleep_mode.is_stop(text):
+                stopped=await client.post('/api/stop')
+                return 'Alles gestoppt, Sir.' if stopped.status_code==200 else 'Der Not-Aus hat nicht geantwortet, Sir.'
             mode=sleep_mode.command(text)
             if mode=='sleep':self.sleeping=True;return 'Sehr wohl, Sir. Ich warte auf Aufwachen, JARVIS.'
             if mode=='wake':self.sleeping=False;return 'Ich bin da, Sir.'
@@ -297,7 +359,9 @@ class PhoneBot:
             self.api.linphone_call_unref(self.active);self.active=None;self.ready=False;self.player=None
             if self.future:self.future.cancel();self.future=None
             self.record.unlink(missing_ok=True)
-            main.sessions.pop(self.session,None);main.pending_actions.pop(self.session,None)
+            if not self.server['remote']:
+                import main
+                main.sessions.pop(self.session,None);main.pending_actions.pop(self.session,None)
             self.session='linphone-'+str(time.time_ns())
             self.phone_state='registered'
             print('Anruf beendet.',flush=True)
@@ -335,9 +399,11 @@ class PhoneBot:
         if self.ready:self.poll_audio()
         if time.monotonic()-self.last_status>=1:
             phone_status.write(self.phone_state);self.last_status=time.monotonic()
+            self.reporter.state=self.phone_state
 
     def close(self):
         phone_status.write('offline')
+        self.reporter.close()
         if self.active:
             self.api.linphone_call_stop_recording(self.active)
             self.api.linphone_call_terminate(self.active)
@@ -351,7 +417,12 @@ def run():
     parser=argparse.ArgumentParser(description='JARVIS über echte Linphone-Internetanrufe')
     parser.add_argument('--check',action='store_true');parser.add_argument('--registration-test',action='store_true')
     parser.add_argument('--ask-password',action='store_true',help='Passwort lokal verdeckt abfragen, nicht speichern')
+    parser.add_argument('--pair',metavar='CODE',help='Mit dem JARVIS-Server koppeln (Code aus dem Dashboard)')
+    parser.add_argument('--server',help='Adresse des JARVIS-Servers für --pair')
     args=parser.parse_args()
+    if args.pair:
+        if not args.server:raise SystemExit('Bitte zusätzlich --server https://… angeben.')
+        pair(args.pair,args.server);return
     if os.name!='nt':raise SystemExit('Dieser Telefon-Agent benötigt Windows.')
     folder=Path(os.environ.get('LINPHONE_SDK_DIR',r'C:\Program Files\Linphone'))
     sdk=SDK(folder)

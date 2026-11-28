@@ -711,6 +711,22 @@ async def action_history(request: Request):
     return await asyncio.to_thread(db.actions, 100)
 
 
+# --- Telefonstatus vom Linphone-Agent --------------------------------
+class PhoneState(Model):
+    state: str = Field(max_length=20)
+
+
+@app.post('/api/phone/status')
+async def phone_state(body: PhoneState, request: Request):
+    """Der Linphone-Agent auf dem PC meldet nur seinen Zustand (keine Gesprächsinhalte)."""
+    await auth(request)
+    try:
+        await asyncio.to_thread(phone_status.write, body.state)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    return {'received': True}
+
+
 # --- Gedächtnis-Verwaltung und Sicherungen ---------------------------
 BACKUP_DIR = ROOT / 'data' / 'backups'
 
