@@ -41,11 +41,12 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [ ] Git installieren, Repository anlegen (privat), `.env`/`data/` ausschließen.
 
 ### M1 – Neues Fundament: FastAPI, WebSocket, Datenbank
-- [ ] `web_runtime.py`-Routen 1:1 nach FastAPI übertragen (gleiche URLs ⇒ Dashboard läuft weiter).
-- [ ] WebSocket `/ws` pro Gerät: Chat, Statusmeldungen, Audio-Antworten, Bestätigungsdialoge.
-- [ ] Datenbank-Schicht (SQLAlchemy): Tabellen `memories`, `conversations`, `messages`, `devices`, `action_log`, `tasks`, `settings`. SQLite lokal, MySQL auf dem Server.
-- [ ] Migration: vorhandene JSON-Daten → Datenbank.
-- [ ] Globale Chat-Sperre durch Sperre pro Sitzung ersetzen (mehrere Geräte gleichzeitig).
+- [x] `web_runtime.py`-Routen 1:1 nach FastAPI übertragen (gleiche URLs ⇒ Dashboard läuft weiter). `web_runtime.py` bleibt für Android/Termux und `public_gateway.py`.
+- [x] WebSocket `/ws` pro Gerät: Chat mit Antwort an das fragende Gerät, Ping. (Audio-Antworten und Bestätigungsdialoge über WS folgen in M3; das Dashboard nutzt vorerst weiter HTTP.)
+- [x] Datenbank-Schicht (SQLAlchemy): Tabellen `memories`, `messages`, `action_log`, `devices` (für M2), `settings`. SQLite lokal, MySQL über `DATABASE_URL`.
+- [x] Migration: `data/memory.json` → Datenbank (automatisch beim Start). Hintergrundaufgaben bleiben vorerst in `data/tasks.json`.
+- [x] Globale Chat-Sperre durch Sperre pro Sitzung ersetzt.
+- [x] Gesprächsverlauf bleibt nach Neustart erhalten.
 
 ### M2 – Geräte, Rechte, Windows-Agent
 - [ ] Geräte-Registrierung mit eigenem Token pro Gerät (koppeln per Einmal-Code im Dashboard).

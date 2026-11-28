@@ -33,7 +33,7 @@ async def next_message(messages, schemas, ai):
         try:
             definition = await saved_definition(client)
         except APIStatusError as error:
-            from web_runtime import HTTPException
+            from fastapi import HTTPException
             raise HTTPException(503, 'Sir, der gespeicherte OpenAI-Agent konnte nicht geladen werden (HTTP '+str(error.status_code)+'). API-Key, Projekt und Agent-ID prüfen.') from None
         model = getattr(definition, 'model', None) or ai['chat']
         instructions = (getattr(definition, 'instructions', '') or '') + '\n\nJARVIS-Laufzeitregeln und aktuelle Geräteinformationen:\n' + messages[0]['content']
@@ -50,7 +50,7 @@ async def next_message(messages, schemas, ai):
         except APIStatusError as error:
             # Use the same sanitized account/rate-limit messages as the other provider.
             import ai_provider
-            from web_runtime import HTTPException
+            from fastapi import HTTPException
             response = httpx.Response(error.status_code, json={'error': error.body})
             raise HTTPException(429 if error.status_code == 429 else 502,
                                 ai_provider.error_message(response, 'OpenAI', 'Agent-Anfrage')) from None

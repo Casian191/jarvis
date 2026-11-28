@@ -1,4 +1,4 @@
-"""JARVIS PC V1: python main.py (Python 3.10+)."""
+"""JARVIS: python main.py (Python 3.10+). FastAPI + WebSocket + Datenbank."""
 import asyncio
 import contextvars
 from contextlib import asynccontextmanager, suppress
@@ -11,14 +11,17 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 import webbrowser
 from pathlib import Path
 from urllib.parse import urlparse, quote
 
 import httpx
-from web_runtime import WebApp, HTTPException, Request, serve
-from web_runtime import FileResponse
-from web_runtime import Model, Field
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from database import Database
 import devices
 import pc_tools
 import telemetry
@@ -56,49 +59,40 @@ def load_env():
 load_env()
 
 
-class Memory:
-    def __init__(self, path):
-        self.path = Path(path)
-        self.lock = threading.RLock()
-        self.data = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else {}
+class Model(BaseModel):
+    """Strenge Prüfung wie zuvor in web_runtime: keine stillen Typumwandlungen."""
+    model_config = ConfigDict(strict=True)
 
-    def save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, name = tempfile.mkstemp(dir=self.path.parent, suffix='.tmp')
-        try:
-            with os.fdopen(fd, 'w', encoding='utf-8') as file:
-                json.dump(self.data, file, ensure_ascii=False, indent=2)
-            os.replace(name, self.path)
-        finally:
-            if os.path.exists(name):
-                os.unlink(name)
+
+class Memory:
+    """Langzeitgedächtnis in der Datenbank (SQLite oder MySQL)."""
+    def __init__(self, database):
+        self.db = database
 
     def put(self, key, value, category='USER'):
         if re.search(r'password|passwort|api.?key|token|secret|gsk_', key + ' ' + value, re.I):
             raise ValueError('Secrets dürfen nicht im Gedächtnis gespeichert werden.')
-        with self.lock:
-            self.data[key] = {'value': value, 'category': category}
-            self.save()
+        if not key.strip() or len(key) > 200:
+            raise ValueError('Schlüssel muss 1 bis 200 Zeichen haben.')
+        self.db.memory_put(key, value, category or 'USER')
         return {'saved': key}
 
     def search(self, query=''):
-        with self.lock:
-            return {k: dict(v) for k, v in self.data.items() if query.casefold() in (k + ' ' + v['value'] + ' ' + v['category']).casefold()}
+        return {k: v for k, v in self.db.memory_all().items() if query.casefold() in (k + ' ' + v['value'] + ' ' + v['category']).casefold()}
 
     def delete(self, key):
-        with self.lock:
-            existed = self.data.pop(key, None) is not None
-            self.save()
-        return {'deleted': existed}
+        return {'deleted': self.db.memory_delete(key)}
 
     def clear(self):
-        with self.lock:
-            self.data.clear()
-            self.save()
+        self.db.memory_clear()
         return {'cleared': True}
 
 
-memory = Memory(ROOT / 'data' / 'memory.json')
+db = Database()
+memory = Memory(db)
+migrated = db.import_json_memory(ROOT / 'data' / 'memory.json')
+if migrated:
+    print(f'JARVIS: {migrated} Erinnerungen aus memory.json in die Datenbank übernommen.')
 tasks = TaskStore(ROOT / 'data' / 'tasks.json')
 calls = TaskStore(ROOT / 'data' / 'calls.json')
 
@@ -142,15 +136,87 @@ async def lifespan(app):
             await call_worker
 
 
-app = WebApp(title='JARVIS', lifespan=lifespan)
+app = FastAPI(title='JARVIS', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 TOKEN = os.environ.get('JARVIS_TOKEN') or secrets.token_urlsafe(32)
 sessions = {}
 pending_actions = {}
 sleeping_sessions = set()
 speech_turns = SpeechTurns()
-chat_lock = asyncio.Lock()
+settings_lock = asyncio.Lock()
+session_locks = {}
 rate = []
 speech_rate = []
+
+
+@app.middleware('http')
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, error):
+    return JSONResponse({'detail': 'Ungültige Anfragefelder.'}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def internal_error(request, error):
+    return JSONResponse({'detail': 'Interner Serverfehler.'}, status_code=500)
+
+
+def lock_for(session):
+    """Eine Sperre pro Gesprächssitzung: mehrere Geräte blockieren sich nicht gegenseitig."""
+    lock = session_locks.get(session)
+    if lock is None:
+        if len(session_locks) >= 200:
+            for key in [k for k, v in session_locks.items() if not v.locked()][:100]:
+                session_locks.pop(key, None)
+        lock = session_locks[session] = asyncio.Lock()
+    return lock
+
+
+def load_history(session):
+    if session in sessions:
+        return sessions[session]
+    if session == 'background':
+        return []
+    try:
+        return db.recent_messages(session, 20)
+    except Exception:
+        return []
+
+
+def remember_turn(session, user_text, answer, device='pc'):
+    if session not in sessions and len(sessions) >= 50:
+        sessions.pop(next(iter(sessions)))
+    sessions[session] = (load_history(session) + [{'role': 'user', 'content': user_text}, {'role': 'assistant', 'content': answer}])[-20:]
+    if session != 'background':
+        try:
+            db.add_message(session, 'user', user_text, device)
+            db.add_message(session, 'assistant', answer, device)
+        except Exception:
+            pass
+
+
+def forget_session(session=None):
+    """Gesprächskontext vergessen (eine Sitzung oder alle). Das Gedächtnis bleibt."""
+    if session is None:
+        sessions.clear()
+    else:
+        sessions.pop(session, None)
+    try:
+        db.clear_messages(session)
+    except Exception:
+        pass
+
+
+def log_action(session, device, tool, args, result, approved=False):
+    try:
+        db.log_action(session, device, tool, args, result, approved)
+    except Exception:
+        pass
 
 
 def discover_apps():
@@ -334,7 +400,6 @@ async def local_session(request: Request):
             or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
             or request.headers.get('sec-fetch-site') != 'same-origin'):
         raise HTTPException(403, 'Automatische Verbindung ist nur lokal am PC verfügbar.')
-    from web_runtime import JSONResponse
     return JSONResponse({'token': TOKEN}, headers={'Cache-Control': 'no-store'})
 
 
@@ -345,7 +410,6 @@ class SpeechRequest(Model):
 @app.post('/api/speak')
 async def speak(body: SpeechRequest, request: Request):
     await auth(request)
-    from web_runtime import Response
     try:
         audio = await speech_output.synthesize(body.text)
     except Exception as error:
@@ -413,7 +477,7 @@ async def status(request: Request):
                 device['status']='online' if remote_pc.online() else 'offline'
                 device['source']='laptop_agent'
                 if not remote_pc.online():device['capabilities']=[]
-    return {'device': 'server', 'devices': available, 'groq_configured': bool(ai_provider.settings()['key']), 'ai_configured': bool(ai_provider.settings()['key']), 'ai_provider': ai_provider.settings()['name'], 'tools': list(TOOLS), 'memory': memory.search()}
+    return {'device': 'server', 'devices': available, 'groq_configured': bool(ai_provider.settings()['key']), 'ai_configured': bool(ai_provider.settings()['key']), 'ai_provider': ai_provider.settings()['name'], 'tools': list(TOOLS), 'memory': memory.search(), 'connections': hub.summary(), 'database': db.backend}
 
 
 class AIChoice(Model):
@@ -429,7 +493,7 @@ async def ai_settings(request: Request):
 @app.post('/api/ai-settings')
 async def change_ai(body: AIChoice,request: Request):
     await auth(request)
-    async with chat_lock:
+    async with settings_lock:
         try:return ai_provider.select(body.provider)
         except ValueError as error:raise HTTPException(400,str(error))
 
@@ -582,9 +646,20 @@ async def cancel_task(body: CancelTask, request: Request):
         raise HTTPException(404, 'Aufgabe nicht gefunden.')
 
 
+@app.get('/api/actions')
+async def action_history(request: Request):
+    await auth(request)
+    return await asyncio.to_thread(db.actions, 100)
+
+
 @app.post('/api/chat')
 async def chat(body: Chat, request: Request):
     await auth(request)
+    return await handle_chat(body)
+
+
+async def handle_chat(body):
+    """Gemeinsame Chatlogik für HTTP und WebSocket."""
     if body.execution_device not in ('pc', 'fire_tv', 'iphone', 'quest') or body.input_device not in ('pc', 'iphone', 'android', 'quest') or body.output_device not in ('pc', 'iphone', 'android', 'quest'):
         raise HTTPException(400, 'Unbekanntes Gerät.')
     now = time.monotonic()
@@ -592,7 +667,7 @@ async def chat(body: Chat, request: Request):
     if len(rate) >= 60:
         raise HTTPException(429, 'Lokales Gesprächslimit erreicht, Sir: maximal 60 Anfragen pro Minute. Bitte kurz warten.')
     rate.append(now)
-    async with chat_lock:
+    async with lock_for(body.session):
         if not background_mode.get():
             mode = sleep_mode.command(body.text)
             if mode == 'wake':
@@ -641,17 +716,19 @@ async def chat(body: Chat, request: Request):
                 try:
                     result = await asyncio.to_thread(execute, pending['tool'], pending['args'], pending['user'], True)
                 except Exception:
+                    log_action(body.session, body.input_device, pending['tool'], pending['args'], {'error': 'fehlgeschlagen'}, True)
                     raise HTTPException(422, 'Die bestätigte Aktion ist fehlgeschlagen.')
+                log_action(body.session, body.input_device, pending['tool'], pending['args'], result, True)
                 answer = ('Sir, '+result['analysis']) if pending['tool']=='analyze_screen' else 'Sehr wohl, Sir. Die Aktion wurde übergeben; ihre sichtbare Wirkung ist noch nicht überprüft.'
                 if pending['tool']=='shutdown_pc':
                     answer = 'Sir, Windows fährt in 60 Sekunden herunter. Abbruch mit: Herunterfahren abbrechen, Sir.'
-                sessions[body.session] = (sessions.get(body.session, []) + [{'role':'user','content':pending['user']}, {'role':'assistant','content':answer}])[-20:]
+                remember_turn(body.session, pending['user'], answer, body.input_device)
                 return {'answer':answer,'actions':[{'tool':pending['tool'],'result':result}]}
             if reply in ('nein','abbrechen','stopp','stop'):
                 return {'answer':'Die Aktion wurde abgebrochen, Sir.','actions':[]}
         if not background_mode.get() and body.text.strip().lower().rstrip('.!') == 'vergiss alles':
             memory.clear()
-            sessions.clear()
+            forget_session()
             pending_actions.clear()
             return {'answer': 'Sir, mein gespeichertes Gedächtnis und der Gesprächskontext wurden zurückgesetzt.', 'actions': []}
         if not background_mode.get() and body.text.casefold().strip(' .!?') in ('aufwachen jarvis','jarvis aufwachen'):
@@ -666,9 +743,7 @@ async def chat(body: Chat, request: Request):
         key = ai['key']
         if not key:
             raise HTTPException(503, 'Bitte '+ai['key_var']+' in .env eintragen und JARVIS neu starten.')
-        if body.session not in sessions and len(sessions) >= 50:
-            sessions.pop(next(iter(sessions)))
-        history = sessions.get(body.session, [])
+        history = load_history(body.session)
         prompt = ('Du bist JARVIS, ein ruhiger persönlicher PC-Assistent mit sparsamem trockenem Humor. Antworte auf Deutsch in 1 bis 3 kurzen gesprochenen Sätzen, ohne Markdown oder Codeblöcke. '
                   'Dein Stil ist souverän, höflich und technisch präzise, mit subtiler Ironie. Sprich den Nutzer in jeder Antwort mit Sir an. Du bist ein KI-Assistent, keine Filmfigur. '
                   'Adressiere den Nutzer ausschließlich als Sir. Verwende weder du/dich/dir/dein noch Sie/Ihnen/Ihr als Anrede. Formuliere natürlich ohne persönliche Anredepronomen, etwa Erledigt, Sir oder Für Sir vorbereitet. Bleibe respektvoll, sachlich und hilfsbereit; keine herablassenden oder belehrenden Bemerkungen. '
@@ -728,12 +803,13 @@ async def chat(body: Chat, request: Request):
                         answer = message.get('content') or 'Keine Antwort erhalten, Sir.'
                         if not re.search(r'\bsir\b', answer, re.I):
                             answer = 'Sir, ' + answer
-                        sessions[body.session] = (history + [{'role': 'user', 'content': body.text}, {'role': 'assistant', 'content': answer}])[-20:]
+                        remember_turn(body.session, body.text, answer, body.input_device)
                         return {'answer': answer, 'actions': actions}
                     if len(calls) > 8 or len(actions) + len(calls) > 16:
                         raise HTTPException(422, 'Aktionslimit erreicht.')
                     for call in calls:
                         name = call['function']['name']
+                        args = {}
                         try:
                             args = json.loads(call['function']['arguments'])
                             result = await asyncio.wait_for(asyncio.to_thread(execute, name, args, body.text), 45 if os.environ.get('JARVIS_PC_REMOTE','').lower()=='true' else 10)
@@ -752,11 +828,121 @@ async def chat(body: Chat, request: Request):
                             return {'answer':'Soll ich '+description+'? Bitte sage ja oder nein.','actions':actions,'confirmation_required':True}
                         except Exception as error:
                             result = {'error': str(error)[:200] if isinstance(error, ValueError) else 'Tool fehlgeschlagen oder Zeitlimit erreicht.'}
+                        log_action(body.session, body.input_device, name, args if isinstance(args, dict) else {}, result)
                         actions.append({'tool': name, 'result': result})
                         messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': json.dumps(result, ensure_ascii=False)})
         except httpx.HTTPError:
             raise HTTPException(502, 'KI-Anbieter ist nicht erreichbar oder hat das Zeitlimit überschritten.')
         raise HTTPException(422, 'Planungslimit erreicht; bitte Aufgabe verkleinern.')
+
+
+INPUT_DEVICES = ('pc', 'iphone', 'android', 'quest')
+
+
+class Hub:
+    """Offene WebSocket-Verbindungen. Antworten gehen an die Verbindung, von der die Frage kam."""
+    def __init__(self):
+        self.connections = {}
+
+    def add(self, key, websocket, device):
+        self.connections[key] = {'socket': websocket, 'device': device, 'lock': asyncio.Lock(), 'since': time.time()}
+
+    def remove(self, key):
+        self.connections.pop(key, None)
+
+    async def send(self, key, payload):
+        connection = self.connections.get(key)
+        if not connection:
+            return False
+        async with connection['lock']:
+            try:
+                await connection['socket'].send_json(payload)
+                return True
+            except Exception:
+                return False
+
+    async def broadcast(self, payload, device=None):
+        for key, connection in list(self.connections.items()):
+            if device is None or connection['device'] == device:
+                await self.send(key, payload)
+
+    def summary(self):
+        return [{'device': c['device'], 'since': c['since']} for c in self.connections.values()]
+
+
+hub = Hub()
+
+
+@app.websocket('/ws')
+async def websocket_endpoint(websocket: WebSocket):
+    """Echtzeitverbindung. Erste Nachricht: {"type":"auth","token":"…","device":"iphone"}."""
+    await websocket.accept()
+    try:
+        first = await asyncio.wait_for(websocket.receive_json(), 10)
+    except Exception:
+        await websocket.close(code=1008)
+        return
+    token = first.get('token') if isinstance(first, dict) else None
+    device = first.get('device', 'pc') if isinstance(first, dict) else None
+    if (not isinstance(token, str) or first.get('type') != 'auth'
+            or not secrets.compare_digest(token.encode(), TOKEN.encode())):
+        await websocket.send_json({'type': 'error', 'status': 401, 'detail': 'Zugriff verweigert'})
+        await websocket.close(code=1008)
+        return
+    if device not in INPUT_DEVICES:
+        await websocket.send_json({'type': 'error', 'status': 400, 'detail': 'Unbekanntes Gerät.'})
+        await websocket.close(code=1008)
+        return
+    if len(hub.connections) >= 50:
+        await websocket.send_json({'type': 'error', 'status': 429, 'detail': 'Zu viele Verbindungen.'})
+        await websocket.close(code=1013)
+        return
+    key = uuid.uuid4().hex
+    hub.add(key, websocket, device)
+    running = set()
+
+    async def process(message):
+        request_id = message.get('id')
+        try:
+            body = Chat.model_validate({'text': message.get('text'), 'session': message.get('session') or ('ws-' + key),
+                                        'input_device': device, 'output_device': device,
+                                        'execution_device': message.get('execution_device', 'pc'),
+                                        'spoken': message.get('spoken', False)})
+        except ValidationError:
+            await hub.send(key, {'type': 'error', 'id': request_id, 'status': 422, 'detail': 'Ungültige Anfragefelder.'})
+            return
+        try:
+            result = await handle_chat(body)
+            await hub.send(key, {'type': 'answer', 'id': request_id, **result})
+        except HTTPException as error:
+            await hub.send(key, {'type': 'error', 'id': request_id, 'status': error.status_code, 'detail': error.detail})
+        except Exception:
+            await hub.send(key, {'type': 'error', 'id': request_id, 'status': 500, 'detail': 'Interner Serverfehler.'})
+
+    try:
+        await hub.send(key, {'type': 'ready', 'device': device})
+        while True:
+            message = await websocket.receive_json()
+            if not isinstance(message, dict):
+                continue
+            kind = message.get('type')
+            if kind == 'ping':
+                await hub.send(key, {'type': 'pong'})
+            elif kind == 'chat':
+                if len(running) >= 3:
+                    await hub.send(key, {'type': 'error', 'id': message.get('id'), 'status': 429, 'detail': 'Bitte warten, Sir: noch Anfragen in Bearbeitung.'})
+                    continue
+                task = asyncio.create_task(process(message))
+                running.add(task)
+                task.add_done_callback(running.discard)
+            else:
+                await hub.send(key, {'type': 'error', 'status': 400, 'detail': 'Unbekannter Nachrichtentyp.'})
+    except (WebSocketDisconnect, ValueError, RuntimeError):
+        pass
+    finally:
+        hub.remove(key)
+        for task in running:
+            task.cancel()
 
 
 async def legacy_message(client, ai, key, messages):
@@ -794,9 +980,11 @@ def start():
     if '--open-dashboard' in sys.argv:
         threading.Timer(1.5, lambda: webbrowser.open(('https' if cert else 'http')+'://127.0.0.1:8000')).start()
     import phone_service
+    import uvicorn
     phone_process=phone_service.start()
     try:
-        serve(app, host=host, port=8000, cert=cert, key=keyfile)
+        uvicorn.run(app, host=host, port=8000, ssl_certfile=cert or None, ssl_keyfile=keyfile or None,
+                    log_level='warning', ws_max_size=8_000_000)
     finally:
         phone_service.stop(phone_process)
 

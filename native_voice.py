@@ -148,7 +148,7 @@ async def conversation(backend, args, voice):
                 voice.speak('Bis bald, Sir.')
                 return
             if command in ('neues gespräch', 'reset'):
-                backend.sessions.pop('native', None)
+                backend.forget_session('native')
                 voice.speak('Ein neues Gespräch. Mein Gedächtnis bleibt erhalten.')
                 continue
             print('Anfrage erkannt. Ich arbeite daran …', flush=True)

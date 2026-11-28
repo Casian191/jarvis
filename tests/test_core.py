@@ -3,28 +3,36 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import main
+from database import Database
 
 
 class CoreTests(unittest.TestCase):
     def test_memory_persists_updates_and_deletes(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'memory.json'
-            memory = main.Memory(path)
-            memory.put('laptop', 'ASUS', 'DEVICES')
-            memory.put('laptop', 'Gaming-PC', 'DEVICES')
-            restored = main.Memory(path)
-            self.assertEqual(restored.search('gaming')['laptop']['value'], 'Gaming-PC')
-            self.assertEqual(len(restored.search()), 1)
-            restored.delete('laptop')
-            self.assertEqual(main.Memory(path).search(), {})
-            restored.put('app', 'YouTube')
-            restored.clear()
-            self.assertEqual(main.Memory(path).search(), {})
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            url = 'sqlite:///' + (Path(folder) / 'memory.db').as_posix()
+            opened = []
+            def fresh():
+                opened.append(Database(url))
+                return main.Memory(opened[-1])
+            try:
+                memory = fresh()
+                memory.put('laptop', 'ASUS', 'DEVICES')
+                memory.put('laptop', 'Gaming-PC', 'DEVICES')
+                restored = fresh()
+                self.assertEqual(restored.search('gaming')['laptop']['value'], 'Gaming-PC')
+                self.assertEqual(len(restored.search()), 1)
+                self.assertEqual(restored.delete('laptop'), {'deleted': True})
+                self.assertEqual(fresh().search(), {})
+                restored.put('app', 'YouTube')
+                restored.clear()
+                self.assertEqual(fresh().search(), {})
+            finally:
+                for database in opened:
+                    database.engine.dispose()
 
     def test_secrets_rejected(self):
-        with tempfile.TemporaryDirectory() as folder:
-            with self.assertRaises(ValueError):
-                main.Memory(Path(folder) / 'm.json').put('api_key', 'secret')
+        with self.assertRaises(ValueError):
+            main.Memory(Database('sqlite://')).put('api_key', 'secret')
 
     def test_validation(self):
         for name, args in [('shell', {}), ('open_app', {'path': 'bad'}), ('open_app', {'app_name': 1})]:

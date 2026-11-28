@@ -1,4 +1,6 @@
-# JARVIS – PC V1
+# JARVIS
+
+> **Neu seit M1 (28.11.2026):** Der Server läuft jetzt mit **FastAPI + Uvicorn**. Gedächtnis, Gesprächsverlauf und Aktionsprotokoll liegen in einer **Datenbank** (`data/jarvis.db`, oder MySQL über `DATABASE_URL`). Ein altes `data/memory.json` wird beim Start automatisch übernommen und in `memory.json.migrated` umbenannt. Neue Schnittstellen: WebSocket `/ws` (erste Nachricht `{"type":"auth","token":"…","device":"iphone"}`, danach `{"type":"chat","text":"…"}`), `GET /api/actions` (Aktionsprotokoll). Gesamtplan: [PLAN.md](PLAN.md). Ein Teil der Beschreibung unten stammt noch aus V1.
 
 **Aktueller Start:** `python main.py` startet die Sprachwebsite mit Groq und dauerhaft gespeicherten Hintergrundaufgaben. Aktuelle Anleitung: [WEBSITE.md](WEBSITE.md). Für direkte PC-Sprache ohne Browser: `python main.py --voice`, siehe [STARTEN.md](STARTEN.md).
 
