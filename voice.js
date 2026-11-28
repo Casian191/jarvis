@@ -97,7 +97,13 @@ async function autoStartJarvis(){
   try{
     const response=await fetch('/api/local-session',{cache:'no-store'});
     if(response.ok){const data=await response.json();$('key').value=data.token;await refresh();if(!visualOnly)await startConversation()}
-    else voiceState('Zugangscode eingeben und Sprachgespräch starten.');
+    else{
+      // Gekoppeltes Gerät (Handy, iPhone-App): gespeicherter Gerätezugang; ?voice=1 startet sofort das Gespräch.
+      let saved='';try{saved=localStorage.getItem('jarvis-access')||''}catch(e){}
+      if(saved){$('key').value=saved;await refresh();if(new URLSearchParams(location.search).has('voice'))await startConversation();else voiceState('Verbunden · „Sprachmodus starten“ drücken.')}
+      else voiceState('Zugangscode eingeben oder dieses Gerät unter Einstellungen → Geräte koppeln verbinden.');
+    }
   }catch(e){voiceState('Automatischer Start fehlgeschlagen. Sprachgespräch starten drücken.');}
 }
 autoStartJarvis();
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});

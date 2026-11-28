@@ -1,0 +1,41 @@
+# XcodeGen-Projektbeschreibung. Das Xcode-Projekt wird daraus im GitHub-Workflow erzeugt
+# (kein Mac nötig). Lokal auf einem Mac: brew install xcodegen && xcodegen generate
+name: JARVIS
+options:
+  bundleIdPrefix: local.jarvis
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  JARVIS:
+    type: application
+    platform: iOS
+    sources:
+      - path: JARVIS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.jarvis.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: JARVIS/Info.plist
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: JARVIS/Info.plist
+      properties:
+        CFBundleDisplayName: JARVIS
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: local.jarvis.app
+            CFBundleURLSchemes: [jarvis]
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSMicrophoneUsageDescription: JARVIS braucht das Mikrofon, damit Sie per Sprache mit JARVIS sprechen können. Aufnahmen gehen nur an Ihren eigenen JARVIS-Server.
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false

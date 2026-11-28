@@ -1,0 +1,51 @@
+# Baut die JARVIS-iPhone-App als (unsignierte) IPA auf einem macOS-Rechner von GitHub.
+# Ergebnis: unter "Actions" → letzter Lauf → Artifacts → "JARVIS-ipa" herunterladen.
+# Signieren und installieren danach mit Sideloadly oder AltStore (kostenlose Apple-ID: 7 Tage gültig).
+name: iOS-App (IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Xcode-Projekt erzeugen
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: App bauen (ohne Signatur)
+        working-directory: ios
+        run: |
+          xcodebuild -project JARVIS.xcodeproj -scheme JARVIS -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/JARVIS.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 40
+          test -d build/JARVIS.xcarchive/Products/Applications/JARVIS.app
+
+      - name: IPA verpacken
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/JARVIS.xcarchive/Products/Applications/JARVIS.app Payload/
+          zip -qry JARVIS-unsigned.ipa Payload
+          ls -lh JARVIS-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-ipa
+          path: ios/JARVIS-unsigned.ipa
+          retention-days: 30

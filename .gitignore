@@ -20,3 +20,9 @@ tools/cloudflared/
 
 # Archiv alter Kopien
 _archiv/
+
+# iOS-Build (wird im GitHub-Workflow erzeugt)
+ios/*.xcodeproj/
+ios/build/
+ios/Payload/
+ios/*.ipa

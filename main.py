@@ -649,6 +649,23 @@ async def dashboard_script():
     return FileResponse(ROOT/'dashboard.js',media_type='application/javascript')
 
 
+@app.get('/manifest.webmanifest')
+async def web_manifest():
+    return FileResponse(ROOT/'manifest.webmanifest', media_type='application/manifest+json')
+
+
+@app.get('/sw.js')
+async def service_worker():
+    return FileResponse(ROOT/'sw.js', media_type='application/javascript', headers={'Service-Worker-Allowed': '/'})
+
+
+@app.get('/icons/{name}')
+async def app_icon(name: str):
+    if name not in ('icon-180.png', 'icon-192.png', 'icon-512.png'):
+        raise HTTPException(404, 'Nicht gefunden.')
+    return FileResponse(ROOT/'icons'/name, media_type='image/png')
+
+
 @app.get('/memory.js')
 async def memory_script():
     return FileResponse(ROOT/'memory.js',media_type='application/javascript')

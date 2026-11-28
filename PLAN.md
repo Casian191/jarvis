@@ -84,8 +84,9 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [ ] Echte Telefonnummer nur über einen SIP-Anbieter möglich (meist wenige € pro Monat) – optional.
 
 ### M8 – iPhone
-- [ ] Sofort: Website als **Web-App** auf dem Homescreen (Mikrofon, Sprache, Chat – ohne Apple-Signatur).
-- [ ] Danach: kleine iOS-App (WebView-Hülle + Siri-Kurzbefehl „JARVIS“), gebaut per **GitHub Actions** zu einer **IPA**.
+- [x] Website als **Web-App** auf dem Homescreen (Manifest, Icons, Service Worker ohne Zwischenspeicher, iPhone-Meta-Tags, Kopplung bleibt gespeichert).
+- [x] iOS-App in `ios/` (SwiftUI + WebView, Mikrofon nur für den eigenen Server, Siri „JARVIS fragen“, `jarvis://`), Workflow `.github/workflows/ios.yml` baut die **IPA**. Anleitung: [IPHONE.md](IPHONE.md).
+- [ ] Erster echter Bau auf GitHub (braucht privates Repository) und Test auf dem iPhone 14.
 - [ ] Signatur: kostenlose Apple-ID (App läuft 7 Tage, dann neu installieren, z. B. mit Sideloadly/AltStore) oder Apple-Entwicklerkonto (99 €/Jahr).
 - Grenze: iOS erlaubt kein dauerhaftes Mithören – „Hey JARVIS“ auf dem iPhone nur über Siri-Kurzbefehl.
 
