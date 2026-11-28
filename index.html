@@ -143,7 +143,7 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
   <div><b id="s-cores">–</b><span>Kerne</span></div>
  </footer>
 
- <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="memoryOpen">Gedächtnis</button><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
+ <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="memoryOpen">Gedächtnis</button><a href="/hud" style="display:inline-flex;align-items:center;padding:0 14px;min-height:42px;border:1px solid var(--ln);color:var(--b2);text-decoration:none">HUD</a><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
 <p id="privacyNote">Du sprichst, JARVIS antwortet. Audio zur Erkennung geht an den eingestellten KI-Anbieter; Conrad wird über Edge-TTS erzeugt. Bildschirmaufnahmen benötigen Freigabe. Linphone-Anrufe sind separat vom Dashboard.</p></main>
 
 <dialog id="dlg">
@@ -247,5 +247,5 @@ frame();
 const syncChannel=new BroadcastChannel('jarvis-core');
 if(visualOnly){syncChannel.onmessage=e=>{state=e.data.state;$('voiceStatus').textContent=e.data.text;$('state').textContent=e.data.label;$('callState').textContent=e.data.call};}
 else setInterval(()=>syncChannel.postMessage({state,text:$('voiceStatus').textContent,label:$('state').textContent,call:$('callState').textContent}),250);
-$('secondScreen').onclick=()=>window.open('/?core=1','jarvis-core','popup,width=900,height=650');
+$('secondScreen').onclick=()=>window.open('/hud?overlay=1','jarvis-core','popup,width=900,height=650');
 </script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script><script src="/memory.js"></script></body></html>

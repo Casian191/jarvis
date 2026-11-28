@@ -27,7 +27,7 @@ apt-get install -y -qq python3 python3-venv python3-pip git curl ufw openssl mar
     debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
 
 PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org || hostname -I | awk '{print $1}')"
-DOMAIN="${JARVIS_DOMAIN:-$(echo "$PUBLIC_IP" | tr . -).sslip.io}"
+DOMAIN="${JARVIS_DOMAIN:-jarvis.$(echo "$PUBLIC_IP" | tr . -).sslip.io}"   # eigene Adresse, getrennt von anderen Apps
 
 USE_NGINX=0
 if command -v nginx >/dev/null || systemctl is-active --quiet nginx 2>/dev/null; then
@@ -151,7 +151,7 @@ CADDY
 fi
 
 say "Firewall"
-SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
+SSH_PORT="$( (sshd -T 2>/dev/null || true) | awk '/^port /{print $2; exit}')"
 if ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow "${PUBLIC_PORT}/tcp" >/dev/null
   echo "Firewall war aktiv – Regeln für SSH, 80, 443 und ${PUBLIC_PORT} ergänzt."

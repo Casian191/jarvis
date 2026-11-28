@@ -9,7 +9,7 @@ set -euo pipefail
 PUBLIC_PORT="${JARVIS_PUBLIC_PORT:-8923}"
 INTERNAL_PORT="${JARVIS_INTERNAL_PORT:-8924}"
 PUBLIC_IP="${JARVIS_IP:-$(curl -fsS --max-time 10 https://api.ipify.org || hostname -I | awk '{print $1}')}"
-DOMAIN="${JARVIS_DOMAIN:-$(echo "$PUBLIC_IP" | tr . -).sslip.io}"
+DOMAIN="${JARVIS_DOMAIN:-jarvis.$(echo "$PUBLIC_IP" | tr . -).sslip.io}"   # eigene Adresse, getrennt von anderen Apps
 SITE=/etc/nginx/sites-available/jarvis
 
 command -v nginx >/dev/null || { apt-get update -qq && apt-get install -y -qq nginx >/dev/null; }

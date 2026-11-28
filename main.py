@@ -426,14 +426,19 @@ async def auth(request, roles=USE):
 
 @app.get('/')
 async def index():
-    """Startseite: das JARVIS-HUD."""
-    return FileResponse(ROOT / 'hud.html')
+    """Hauptseite: das Dashboard (Geräte koppeln, Gedächtnis, Einstellungen, Telemetrie)."""
+    return FileResponse(ROOT / 'index.html')
 
 
 @app.get('/dashboard')
 async def dashboard():
-    """Volles Dashboard: Geräte koppeln, Gedächtnis, Einstellungen, Telemetrie."""
     return FileResponse(ROOT / 'index.html')
+
+
+@app.get('/hud')
+async def hud():
+    """Schlankes HUD aus Sirs Vorlage (auch als Overlay: /hud?overlay=1)."""
+    return FileResponse(ROOT / 'hud.html')
 
 
 DOWNLOADS = ROOT / 'data' / 'downloads'
@@ -447,7 +452,7 @@ async def download_page(request: Request):
     html = (ROOT / 'download.html').read_text(encoding='utf-8')
     host = re.sub(r'[^A-Za-z0-9.:\-]', '', request.headers.get('host', ''))[:100]
     if re.fullmatch(r'\d{1,3}(\.\d{1,3}){3}(:\d+)?', host):  # über die IP aufgerufen → HTTPS-Adresse über sslip nennen
-        host = host.split(':')[0].replace('.', '-') + '.sslip.io'
+        host = 'jarvis.' + host.split(':')[0].replace('.', '-') + '.sslip.io'
     stamp = time.strftime('%d.%m.%Y %H:%M', time.localtime(ipa.stat().st_mtime)) if ready else ''
     html = (html.replace('{{CLASS}}', '' if ready else 'off')
                 .replace('{{BUTTON}}', 'JARVIS.ipa herunterladen' if ready else 'IPA noch nicht auf dem Server')

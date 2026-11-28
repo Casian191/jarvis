@@ -8,14 +8,15 @@ class HudTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(main.app)
 
-    def test_start_page_is_hud_and_dashboard_moved(self):
+    def test_dashboard_is_main_and_hud_reachable(self):
         start = self.client.get('/')
         self.assertEqual(start.status_code, 200)
-        self.assertIn('id="orb"', start.text)
-        self.assertIn('/hud.js', start.text)
-        dashboard = self.client.get('/dashboard')
-        self.assertEqual(dashboard.status_code, 200)
-        self.assertIn('id="pairSection"', dashboard.text)
+        self.assertIn('id="pairSection"', start.text)
+        hud = self.client.get('/hud')
+        self.assertEqual(hud.status_code, 200)
+        self.assertIn('id="orb"', hud.text)
+        self.assertIn('/hud.js', hud.text)
+        self.assertIn('href="/hud"', start.text)
         self.assertEqual(self.client.get('/hud.js').status_code, 200)
 
     def test_every_hud_control_exists(self):
@@ -48,7 +49,7 @@ class DownloadTests(unittest.TestCase):
             page = client.get('/download', headers={'host': '194.15.36.70'})
             self.assertEqual(page.status_code, 200)
             self.assertIn('noch nicht', page.text)
-            self.assertIn('194-15-36-70.sslip.io', page.text)
+            self.assertIn('jarvis.194-15-36-70.sslip.io', page.text)
             self.assertEqual(client.get('/download/JARVIS.ipa').status_code, 404)
             (Path(folder) / 'JARVIS-unsigned.ipa').write_bytes(b'PK-test')
             page = client.get('/download')
