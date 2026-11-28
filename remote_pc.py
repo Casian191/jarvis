@@ -1,35 +1,64 @@
-"""Laptop-Agent holt Aufträge vom Server: keine offenen Ports am Laptop."""
+"""Aufträge für den Heim-PC. Der PC verbindet sich ausgehend: per WebSocket (windows_agent.py)
+oder per Abfrage (älterer laptop_agent.py). Am PC muss kein Port geöffnet werden."""
 import threading
 import time
 import uuid
 
 PC_TOOLS={'open_camera','list_apps','open_app','open_url','search_web','device_info','list_windows','window_action',
           'screen_info','pc_click','pc_type_text','pc_media','list_dir','read_file','write_file',
-          'edit_file','check_python','shutdown_pc','cancel_shutdown','capture_screen'}
+          'edit_file','check_python','shutdown_pc','cancel_shutdown','capture_screen','list_allowed_folders'}
 lock=threading.RLock()
 jobs={}
 last_seen=0.0
+_sender=None      # Funktion, die einen Auftrag an den verbundenen WebSocket-Agent schickt
+_identity=None    # Geräte-ID des verbundenen Agents
+
+
+def attach(sender, identity=None):
+    """Der WebSocket-Agent ist verbunden. Ein neuer Agent ersetzt einen alten."""
+    global _sender,_identity
+    with lock:
+        _sender,_identity=sender,identity
+
+
+def detach(sender):
+    global _sender,_identity
+    with lock:
+        if _sender is sender:
+            _sender,_identity=None,None
+
+
+def agent_identity():
+    return _identity
 
 
 def online():
-    return time.monotonic()-last_seen<20
+    return _sender is not None or time.monotonic()-last_seen<20
 
 
 def dispatch(tool,args,approved=False):
     if tool not in PC_TOOLS:
-        raise ValueError('Tool ist nicht für den Laptop freigegeben.')
+        raise ValueError('Tool ist nicht für den PC-Agent freigegeben.')
     with lock:
         if not online():
-            raise ValueError('Laptop-Agent ist offline. laptop_agent.py auf dem Laptop starten.')
+            raise ValueError('PC-Agent ist offline. Auf dem PC windows_agent.py starten oder den PC einschalten.')
         if len(jobs)>=10:
-            raise ValueError('Laptop-Auftragslimit erreicht.')
+            raise ValueError('PC-Auftragslimit erreicht.')
         key=uuid.uuid4().hex
         job={'id':key,'tool':tool,'args':dict(args),'approved':approved,'expires':time.monotonic()+30,
              'state':'queued','event':threading.Event(),'result':None}
         jobs[key]=job
+        sender=_sender
+        if sender is not None:
+            job['state']='running'
     try:
+        if sender is not None:
+            try:
+                sender({'type':'job','id':key,'tool':tool,'args':dict(args),'approved':approved})
+            except Exception:
+                raise ValueError('PC-Agent ist nicht erreichbar.')
         if not job['event'].wait(30):
-            raise ValueError('Laptop-Zeitlimit erreicht. Eine schon gestartete Aktion könnte noch laufen; nicht automatisch wiederholen.')
+            raise ValueError('PC-Zeitlimit erreicht. Eine schon gestartete Aktion könnte noch laufen; nicht automatisch wiederholen.')
         return job['result']
     finally:
         with lock:
@@ -56,3 +85,22 @@ def finish(key,result):
         job['state']='finished'
         job['event'].set()
         return True
+
+
+def cancel_all(reason='Abgebrochen.'):
+    """Not-Aus: alle offenen Aufträge sofort beenden und den Agent informieren."""
+    with lock:
+        count=0
+        for job in jobs.values():
+            if job['state'] in ('queued','running'):
+                job['result']={'error':reason}
+                job['state']='finished'
+                job['event'].set()
+                count+=1
+        sender=_sender
+    if sender is not None:
+        try:
+            sender({'type':'stop','reason':reason})
+        except Exception:
+            pass
+    return count

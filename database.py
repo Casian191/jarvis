@@ -159,6 +159,31 @@ class Database:
             rows = con.execute(select(action_log).order_by(action_log.c.id.desc()).limit(limit)).mappings().all()
         return [dict(row) for row in rows]
 
+    # --- Geräte -------------------------------------------------------
+    def device_add(self, device_id, name, kind, role, token_hash):
+        with self.lock, self.engine.begin() as con:
+            con.execute(insert(devices).values(id=device_id, name=name[:100], kind=kind[:30], role=role[:20],
+                                               token_hash=token_hash, created=time.time(), last_seen=None))
+
+    def device_by_hash(self, token_hash):
+        with self.engine.connect() as con:
+            row = con.execute(select(devices).where(devices.c.token_hash == token_hash)).mappings().first()
+        return dict(row) if row else None
+
+    def device_seen(self, device_id):
+        with self.engine.begin() as con:
+            con.execute(update(devices).where(devices.c.id == device_id).values(last_seen=time.time()))
+
+    def device_list(self):
+        with self.engine.connect() as con:
+            rows = con.execute(select(devices.c.id, devices.c.name, devices.c.kind, devices.c.role,
+                                      devices.c.created, devices.c.last_seen).order_by(devices.c.created)).mappings().all()
+        return [dict(row) for row in rows]
+
+    def device_remove(self, device_id):
+        with self.lock, self.engine.begin() as con:
+            return con.execute(delete(devices).where(devices.c.id == device_id)).rowcount > 0
+
     # --- Einstellungen ------------------------------------------------
     def setting_get(self, key, default=None):
         with self.engine.connect() as con:

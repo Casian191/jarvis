@@ -135,7 +135,7 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
   <div><b id="s-cores">–</b><span>Kerne</span></div>
  </footer>
 
- <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button></div>
+ <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
 <p id="privacyNote">Du sprichst, JARVIS antwortet. Audio zur Erkennung geht an den eingestellten KI-Anbieter; Conrad wird über Edge-TTS erzeugt. Bildschirmaufnahmen benötigen Freigabe. Linphone-Anrufe sind separat vom Dashboard.</p></main>
 
 <dialog id="dlg">
@@ -145,7 +145,18 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
   <button type="button" id="secondScreen">Kern auf zweitem Bildschirm öffnen</button><label for="key">Zugangscode · lokal automatisch</label>
   <input id="key" type="password" placeholder="wird als Bearer-Token gesendet">
   <div class="a"><button type="button" id="cancel">Abbrechen</button><button type="submit">Verbinden</button><button type="button" id="testvoice">Stimme testen</button><button type="button" id="newConversation">Neues Gespräch</button></div>
- <details><summary>Gespeichertes Gedächtnis</summary><div id="memoryList"></div></details><p class="hint">Ein neues Gespräch löscht keine Erinnerungen.</p></form>
+ <details><summary>Gespeichertes Gedächtnis</summary><div id="memoryList"></div></details><p class="hint">Ein neues Gespräch löscht keine Erinnerungen.</p>
+  <details id="pairSection"><summary>Geräte koppeln</summary>
+   <p class="hint">Neues Gerät: hier einen Einmal-Code erzeugen (10 Minuten gültig) und auf dem neuen Gerät eingeben.</p>
+   <label for="pairName">Gerätename</label><input id="pairName" maxlength="60" placeholder="z. B. Android-Handy">
+   <label for="pairKind">Gerätetyp</label><select id="pairKind"><option value="android">Android-Handy</option><option value="iphone">iPhone</option><option value="laptop">Laptop</option><option value="browser">Browser</option><option value="quest">Meta Quest</option><option value="fire_tv">Fire TV</option><option value="pc_agent">Windows-PC (Agent)</option></select>
+   <label for="pairRole">Rechte</label><select id="pairRole"><option value="device">Benutzen (Chat, Sprache)</option><option value="readonly">Nur ansehen</option></select>
+   <div class="a"><button type="button" id="pairCreate">Code erzeugen</button></div>
+   <p id="pairCode" class="hint" aria-live="polite"></p>
+   <div id="deviceList"></div>
+   <label for="pairRedeem">Dieses Gerät mit einem Code koppeln</label><input id="pairRedeem" maxlength="20" autocomplete="off" placeholder="Code vom Haupt-Dashboard">
+   <div class="a"><button type="button" id="pairRedeemButton">Koppeln</button></div>
+  </details></form>
 </dialog>
 
 
@@ -208,4 +219,4 @@ const syncChannel=new BroadcastChannel('jarvis-core');
 if(visualOnly){syncChannel.onmessage=e=>{state=e.data.state;$('voiceStatus').textContent=e.data.text;$('state').textContent=e.data.label;$('callState').textContent=e.data.call};}
 else setInterval(()=>syncChannel.postMessage({state,text:$('voiceStatus').textContent,label:$('state').textContent,call:$('callState').textContent}),250);
 $('secondScreen').onclick=()=>window.open('/?core=1','jarvis-core','popup,width=900,height=650');
-</script><script src="/voice.js"></script><script src="/dashboard.js"></script></body></html>
+</script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script></body></html>

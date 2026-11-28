@@ -1,20 +1,58 @@
-"""Kontrollierte Dateiwerkzeuge und Hintergrundrecherche."""
+"""Kontrollierte Dateiwerkzeuge und Hintergrundrecherche.
+
+Zugriff nur auf den Arbeitsordner `workspace/` und auf Ordner, die in .env unter
+JARVIS_ALLOWED_DIRS freigegeben sind (mehrere mit ; trennen), z. B.:
+JARVIS_ALLOWED_DIRS=C:\\Users\\casia\\Desktop\\Minecraft-Projekt;D:\\Code
+Relative Pfade beziehen sich auf `workspace/`, absolute Pfade müssen in einem freigegebenen Ordner liegen.
+"""
+import os
 from pathlib import Path
 import httpx
 import ast
 import uuid
 
 WORKSPACE = Path(__file__).resolve().parent / 'workspace'
+BLOCKED_SUFFIXES = {'.env', '.key', '.pem', '.pfx', '.p12', '.kdbx', '.sqlite', '.db'}
+
+
+def allowed_roots():
+    roots = [WORKSPACE.resolve()]
+    for item in os.environ.get('JARVIS_ALLOWED_DIRS', '').split(';'):
+        item = item.strip().strip('"')
+        if item:
+            folder = Path(item).expanduser()
+            if folder.is_absolute() and folder.is_dir():
+                roots.append(folder.resolve())
+    return roots
+
+
+def list_allowed_folders():
+    return {'folders': [str(root) for root in allowed_roots()],
+            'note': 'Weitere Ordner nur über JARVIS_ALLOWED_DIRS in .env auf dem PC freigeben.'}
 
 
 def safe_path(path):
-    base = WORKSPACE.resolve()
-    result = (base / path).resolve()
-    if not result.is_relative_to(base):
-        raise ValueError('Dateizugriff ist auf den JARVIS-Arbeitsordner begrenzt.')
+    candidate = Path(path)
+    if candidate.is_absolute() or candidate.drive:
+        result = candidate.resolve()
+        base = next((root for root in allowed_roots() if result.is_relative_to(root)), None)
+        if base is None:
+            raise ValueError('Dieser Ordner ist nicht freigegeben. Erlaubt: ' + '; '.join(str(r) for r in allowed_roots()))
+    else:
+        base = WORKSPACE.resolve()
+        result = (base / path).resolve()
+        if not result.is_relative_to(base):
+            raise ValueError('Dateizugriff ist auf freigegebene Ordner begrenzt.')
     if any(part.startswith('.') for part in result.relative_to(base).parts):
         raise ValueError('Versteckte Konfigurationsdateien sind nicht freigegeben.')
+    if result.suffix.casefold() in BLOCKED_SUFFIXES:
+        raise ValueError('Schlüssel-, Passwort- und Datenbankdateien sind gesperrt.')
     return result
+
+
+def shown(target):
+    workspace = WORKSPACE.resolve()
+    return str(target.relative_to(workspace)) if target.is_relative_to(workspace) else str(target)
 
 
 def list_dir(path='.'):
@@ -38,7 +76,7 @@ def write_file(path, content):
             file.write(content)
     except FileExistsError:
         raise ValueError('Datei existiert bereits. Einen neuen Dateinamen verwenden.')
-    return {'status': 'created', 'path': str(target.relative_to(WORKSPACE.resolve())), 'characters': len(content)}
+    return {'status': 'created', 'path': shown(target), 'characters': len(content)}
 
 
 def check_python(path):
@@ -69,7 +107,7 @@ def edit_file(path, old_text, new_text):
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.write_text(source, encoding='utf-8')
     target.write_text(replacement, encoding='utf-8')
-    return {'status':'updated', 'backup':str(backup.relative_to(WORKSPACE.resolve())), 'characters':len(replacement)}
+    return {'status':'updated', 'path':shown(target), 'backup':shown(backup), 'characters':len(replacement)}
 
 
 def get_weather(city):

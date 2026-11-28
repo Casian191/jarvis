@@ -49,12 +49,12 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [x] Gesprächsverlauf bleibt nach Neustart erhalten.
 
 ### M2 – Geräte, Rechte, Windows-Agent
-- [ ] Geräte-Registrierung mit eigenem Token pro Gerät (koppeln per Einmal-Code im Dashboard).
-- [ ] Rollen: `owner` (alles), `device` (nur eigene Funktionen), `readonly`.
-- [ ] Windows-Agent auf Basis `laptop_agent.py`: WebSocket statt Polling, verbindet sich ausgehend über Tailscale.
-- [ ] Freigegebene Ordner per Konfiguration (z. B. Projekte-Ordner) statt nur `workspace`.
-- [ ] Jede Aktion ins `action_log` (wer, welches Gerät, was, Ergebnis).
-- [ ] **„Stopp JARVIS“**: bricht laufende Aufgaben und Agent-Aktionen sofort ab, auf allen Geräten.
+- [x] Geräte-Registrierung mit eigenem Token pro Gerät (Einmal-Code, 10 Min., einmal gültig, Fehlversuchs-Sperre; Tokens nur als Hash gespeichert).
+- [x] Rollen: `owner` (alles), `device` (Chat, Sprache), `readonly` (nur ansehen), `agent` (nur Agent-Verbindung).
+- [x] Windows-Agent `windows_agent.py`: WebSocket statt Polling, verbindet sich ausgehend (HTTPS oder Tailscale). `laptop_agent.py` bleibt kompatibel.
+- [x] Freigegebene Ordner über `JARVIS_ALLOWED_DIRS`; Schlüssel-/Datenbankdateien und versteckte Dateien gesperrt.
+- [x] Jede Aktion ins `action_log` (Server) und `data/agent_actions.log` (PC).
+- [x] **„Stopp JARVIS“**: bricht Planungen, offene Bestätigungen, Agent-Aufträge und einen von JARVIS geplanten Shutdown ab. Eine bereits laufende Einzelaktion am PC (z. B. Text einfügen) läuft noch zu Ende.
 
 ### M3 – Sprache: „Hey JARVIS“, Schlafmodus, Unterbrechen
 - [ ] Lokales Wake Word mit **openWakeWord** (fertiges „hey_jarvis“-Modell) im Windows-Agent und auf dem Laptop. Kein Audio verlässt das Gerät vor dem Wake Word.
