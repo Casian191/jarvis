@@ -57,11 +57,12 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [x] **„Stopp JARVIS“**: bricht Planungen, offene Bestätigungen, Agent-Aufträge und einen von JARVIS geplanten Shutdown ab. Eine bereits laufende Einzelaktion am PC (z. B. Text einfügen) läuft noch zu Ende.
 
 ### M3 – Sprache: „Hey JARVIS“, Schlafmodus, Unterbrechen
-- [ ] Lokales Wake Word mit **openWakeWord** (fertiges „hey_jarvis“-Modell) im Windows-Agent und auf dem Laptop. Kein Audio verlässt das Gerät vor dem Wake Word.
-- [ ] Ablauf: Wake Word → Bestätigungston → Aufnahme → Groq-Whisper → Antwort → Sprachausgabe auf demselben Gerät.
-- [ ] Schlafmodus: konfigurierbarer Timeout, „JARVIS, schlafen“, „JARVIS, Ruhemodus“.
-- [ ] Unterbrechen während der Antwort (Wake Word oder Tastendruck stoppt die Wiedergabe).
-- [ ] Browser/Handy: Sprachmodus bei geöffneter Seite (Browser erlauben kein Mithören im Hintergrund).
+- [x] Lokales Wake Word mit **openWakeWord** („hey_jarvis“) im neuen `voice_client.py` (PC, Laptop). Kein Audio verlässt das Gerät vor dem Wake Word.
+- [x] Ablauf: Wake Word → Bestätigungston → Aufnahme → Groq-Whisper → Antwort → Sprachausgabe auf demselben Gerät.
+- [x] Schlafmodus: `JARVIS_SLEEP_TIMEOUT` (Standard 45 s), „JARVIS, schlafen“, „JARVIS, Ruhemodus“, „Gute Nacht JARVIS“.
+- [x] Unterbrechen: „Hey JARVIS“ während der Antwort stoppt die Wiedergabe.
+- [x] Browser/Handy: Sprachmodus bei geöffneter Seite; im Ruhemodus wird das Mikrofon abgeschaltet (kein Audio mehr an den Server).
+- [ ] Live-Test mit echtem Mikrofon (braucht neuen Groq-Key).
 
 ### M4 – Gedächtnis-Verwaltung
 - [ ] Dashboard-Seite: Liste, Suche, Bearbeiten, Löschen, Kategorien.

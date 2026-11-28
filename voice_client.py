@@ -38,7 +38,9 @@ CONFIG = ROOT / 'data' / 'voice.json'
 RATE = 16000
 FRAME = 1280                     # 80 ms – Blockgröße, die openWakeWord erwartet
 FRAMES_PER_SECOND = RATE / FRAME
-VIRTUAL_MICS = ('steam', 'virtual', 'cable', 'voicemeeter', 'stereo mix', 'stereomix')
+# Virtuelle Mikrofone und Weiterleitungen auf das Windows-Standardgerät (das bei dir virtuell sein kann)
+VIRTUAL_MICS = ('steam', 'virtual', 'cable', 'voicemeeter', 'stereo mix', 'stereomix', 'soundmapper',
+                'primärer soundaufnahmetreiber', 'primary sound capture')
 END_PHRASES = {'gespräch beenden', 'danke das wars', 'danke das war s', 'das wars', 'tschüss jarvis', 'tschüss'}
 
 
