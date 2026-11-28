@@ -378,6 +378,14 @@ class Chat(Model):
     spoken: bool = False
 
 
+def sleep_timeout():
+    """Sekunden ohne Sprache, bis JARVIS in den Ruhemodus geht (JARVIS_SLEEP_TIMEOUT, Standard 45)."""
+    try:
+        return max(5, min(3600, int(os.environ.get('JARVIS_SLEEP_TIMEOUT', '45'))))
+    except ValueError:
+        return 45
+
+
 USE = ('owner', 'device')
 VIEW = ('owner', 'device', 'readonly')
 OWNER = ('owner',)
@@ -495,7 +503,8 @@ async def status(request: Request):
                 device['source']='laptop_agent'
                 if not remote_pc.online():device['capabilities']=[]
     return {'device': 'server', 'devices': available, 'groq_configured': bool(ai_provider.settings()['key']), 'ai_configured': bool(ai_provider.settings()['key']), 'ai_provider': ai_provider.settings()['name'], 'tools': list(TOOLS), 'memory': memory.search() if who['role'] != 'readonly' else {},
-            'connections': hub.summary(), 'database': db.backend, 'me': who}
+            'connections': hub.summary(), 'database': db.backend, 'me': who,
+            'voice': {'sleep_timeout': sleep_timeout()}}
 
 
 class AIChoice(Model):
@@ -737,13 +746,8 @@ async def revoke_device(body: DeviceId, request: Request):
 # --- Not-Aus „Stopp JARVIS“ -------------------------------------------
 stop_generation = 0
 shutdown_planned = False
-STOP_PHRASES = {'stopp jarvis', 'jarvis stopp', 'stop jarvis', 'jarvis stop', 'notstopp', 'jarvis notstopp',
-                'not stopp', 'alles stoppen', 'jarvis alles stoppen', 'stopp alles', 'jarvis stopp alles'}
-
-
 def is_stop_command(text):
-    value = ' '.join(re.sub(r'[^\w\s]', ' ', text.casefold()).split())
-    return value in STOP_PHRASES
+    return sleep_mode.is_stop(text)
 
 
 async def emergency_stop(source='owner'):

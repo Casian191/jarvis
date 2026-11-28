@@ -24,3 +24,7 @@ class SleepTests(unittest.TestCase):
     def test_exact_commands_only(self):
         self.assertIsNone(sleep_mode.command('Erkläre mir warum Menschen schlafen gehen'))
         self.assertEqual(sleep_mode.command('Aufwachen, JARVIS!'),'wake')
+        self.assertEqual(sleep_mode.command('Hey JARVIS'),'wake')
+        self.assertEqual(sleep_mode.command('JARVIS, schlafen.'),'sleep')
+        self.assertEqual(sleep_mode.command('JARVIS, Ruhemodus!'),'sleep')
+        self.assertIsNone(sleep_mode.command('Was ist ein Ruhemodus beim PC?'))

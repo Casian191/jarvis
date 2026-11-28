@@ -1,6 +1,6 @@
 let waitingFinish=false;
 function finishOnPhone(){const selected=$('inputDevice').value;if(selected!=='auto')return ['iphone','android'].includes(selected);return /iPhone|iPad|Android/i.test(navigator.userAgent)&&!/OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent)}
-let sleepingVoice=false;
+let sleepingVoice=false,sleepAfter=45000,lastActivity=Date.now();
 let conversation=false, voiceGeneration=0, micStream=null, audioContext=null, recorder=null, meter=null;
 const voiceState=text=>$('voiceStatus').textContent=text;
 let speechAudio=null,speechAbort=null,speechFinish=null;
@@ -35,13 +35,16 @@ async function startConversation(){
     if(!window.isSecureContext)throw Error('Für das Quest-Mikrofon diese Website über HTTPS öffnen. HTTP über die PC-IP reicht nicht.');
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Mikrofonaufnahme nicht verfügbar. Seite in Edge/Chrome unter localhost oder HTTPS öffnen.');
     const status=await api('status');if(!status.ai_configured)throw Error('KI-API-Key fehlt. In .env eintragen und JARVIS neu starten.');
+    sleepAfter=(status.voice?.sleep_timeout||45)*1000;lastActivity=Date.now();
+    if(sleepingVoice){sleepingVoice=false;try{await api('chat',{text:'Aufwachen Jarvis',session})}catch(e){}}
     conversation=true;const generation=++voiceGeneration;$('talk').disabled=true;$('stop').disabled=false;
     // Start TTS from the user's click to enable browser audio playback.
     await speakAnswer('Bereit, Sir.');
     while(conversation&&generation===voiceGeneration){
-      const blob=await recordTurn(generation);
+      const blob=await recordTurn(generation,Math.max(1000,sleepAfter-(Date.now()-lastActivity)));
       if(!conversation||generation!==voiceGeneration)break;
-      if(!blob)continue;
+      if(!blob){if(Date.now()-lastActivity>=sleepAfter){restMode('keine Aktivität');break}continue}
+      lastActivity=Date.now();
       if(!sleepingVoice)voiceState('Ich verstehe deine Worte …');
       const response=await fetch('/api/transcribe',{method:'POST',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':blob.type},body:blob});
       const data=await response.json();if(!response.ok)throw Error(data.detail||'Spracherkennung fehlgeschlagen');
@@ -49,10 +52,17 @@ async function startConversation(){
       const text=(data.text||'').trim();if(!text)continue;
       if(/^(stopp|stop|gespräch beenden|stoppe das gespräch)[.!]?$/i.test(text)){stopConversation();break}
       if(!sleepingVoice)voiceState('JARVIS denkt …');await sendMessage(text,generation);
+      lastActivity=Date.now();
+      // Im Ruhemodus wird das Mikrofon abgeschaltet: kein Audio geht mehr an den Server.
+      if(sleepingVoice){restMode('auf Befehl');break}
     }
   }catch(e){stopConversation();voiceState(e.name==='NotAllowedError'?'Mikrofon blockiert. Mikrofonzugriff in den Browserberechtigungen erlauben.':e.message);line('Sprache: '+$('voiceStatus').textContent)}
 }
-async function recordTurn(generation){
+function restMode(reason){
+  stopConversation();sleepingVoice=true;
+  voiceState('Ruhemodus ('+reason+') · Mikrofon ist aus. Zum Aufwecken „JARVIS wecken“ oder „Sprachmodus starten“ drücken.');
+}
+async function recordTurn(generation,maxWait=30000){
   voiceState(sleepingVoice?'Schlafmodus · Mikrofon wartet auf Aufwachen, JARVIS':waitingFinish?'Ich höre weiter zu · zum Antworten fertig sagen':finishOnPhone()?'Ich höre zu · zum Antworten fertig sagen.':'Ich höre zu … Sprich jetzt.');
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   if(!conversation||generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return null}
@@ -74,7 +84,7 @@ async function recordTurn(generation){
       analyser.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;
       const sound=Math.sqrt(sum/samples.length)>0.018,now=Date.now();
       if(sound){voiced+=100;lastSound=now;if(voiced>=300)heard=true}
-      if(!conversation||generation!==voiceGeneration||(heard&&now-lastSound>1400)||now-began>30000){clearInterval(meter);meter=null;if(current.state!=='inactive')current.stop()}
+      if(!conversation||generation!==voiceGeneration||(heard&&now-lastSound>1400)||now-began>30000||(!heard&&now-began>maxWait)){clearInterval(meter);meter=null;if(current.state!=='inactive')current.stop()}
     },100);
   });
 }
