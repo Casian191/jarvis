@@ -141,6 +141,8 @@ async function listen(){
 $('mic').onclick=listen;
 
 /* Einstellungen */
+// Download der iPhone-App immer über die HTTPS-Adresse (sslip), auch wenn das HUD über die IP geöffnet ist.
+if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname))$('ipaLink').href='https://'+location.hostname.replace(/\./g,'-')+'.sslip.io/download';
 $('voiceOut').checked=store.get('jarvis-hud-voice','1')==='1';
 $('cfg').onclick=()=>{$('key').value=key;$('cfgNote').textContent='';$('dlg').showModal()};
 $('cancel').onclick=()=>$('dlg').close();

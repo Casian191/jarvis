@@ -436,6 +436,35 @@ async def dashboard():
     return FileResponse(ROOT / 'index.html')
 
 
+DOWNLOADS = ROOT / 'data' / 'downloads'
+
+
+@app.get('/download')
+async def download_page(request: Request):
+    """Öffentliche Downloadseite für die iPhone-App (gedacht für die HTTPS-Adresse über sslip)."""
+    ipa = DOWNLOADS / 'JARVIS-unsigned.ipa'
+    ready = ipa.is_file()
+    html = (ROOT / 'download.html').read_text(encoding='utf-8')
+    host = re.sub(r'[^A-Za-z0-9.:\-]', '', request.headers.get('host', ''))[:100]
+    if re.fullmatch(r'\d{1,3}(\.\d{1,3}){3}(:\d+)?', host):  # über die IP aufgerufen → HTTPS-Adresse über sslip nennen
+        host = host.split(':')[0].replace('.', '-') + '.sslip.io'
+    stamp = time.strftime('%d.%m.%Y %H:%M', time.localtime(ipa.stat().st_mtime)) if ready else ''
+    html = (html.replace('{{CLASS}}', '' if ready else 'off')
+                .replace('{{BUTTON}}', 'JARVIS.ipa herunterladen' if ready else 'IPA noch nicht auf dem Server')
+                .replace('{{INFO}}', (f'Stand {stamp} · {round(ipa.stat().st_size / 1024)} KB · unsigniert') if ready
+                         else 'Nach dem nächsten GitHub-Bau mit update.sh holen.')
+                .replace('{{HOST}}', host))
+    return Response(html, media_type='text/html; charset=utf-8')
+
+
+@app.get('/download/JARVIS.ipa')
+async def download_ipa():
+    ipa = DOWNLOADS / 'JARVIS-unsigned.ipa'
+    if not ipa.is_file():
+        raise HTTPException(404, 'Die iPhone-App liegt noch nicht auf dem Server.')
+    return FileResponse(ipa, media_type='application/octet-stream', filename='JARVIS.ipa')
+
+
 @app.get('/hud.js')
 async def hud_script():
     return FileResponse(ROOT / 'hud.js', media_type='application/javascript')

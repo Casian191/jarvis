@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS – iPhone-App herunterladen</title>
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<style>
+:root{--bg:#050f24;--ln:rgba(90,170,255,.35);--b:#3b9bff;--b2:#9fd0ff;--ink:#cfe6ff;--dim:#6f93bd}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;background:radial-gradient(ellipse at 50% 30%,#0b2a5c 0%,var(--bg) 70%);color:var(--ink);font:15px/1.55 "Rajdhani","Segoe UI",system-ui,sans-serif;display:flex;justify-content:center;padding:32px 16px}
+main{max-width:560px;width:100%}
+img{width:96px;height:96px;border-radius:22px;display:block;margin:0 auto 16px;box-shadow:0 0 40px rgba(59,155,255,.35)}
+h1{text-align:center;letter-spacing:.3em;font-weight:500;color:#fff;font-size:24px}
+p.sub{text-align:center;color:var(--dim);margin:4px 0 24px}
+.panel{border:1px solid var(--ln);background:rgba(10,36,78,.35);padding:16px 18px;margin-bottom:14px}
+.btn{display:block;text-align:center;padding:14px;border:1px solid var(--b);background:rgba(59,155,255,.18);color:#fff;text-decoration:none;font-size:17px;letter-spacing:.05em}
+.btn:hover{background:rgba(59,155,255,.32)}
+.off{opacity:.5;pointer-events:none}
+ol{padding-left:20px}li{margin:6px 0}
+small{color:var(--dim)}
+a{color:var(--b2)}
+</style>
+</head>
+<body>
+<main>
+ <img src="/icons/icon-180.png" alt="">
+ <h1>J.A.R.V.I.S.</h1>
+ <p class="sub">iPhone-App</p>
+ <div class="panel">
+  <a class="btn {{CLASS}}" href="/download/JARVIS.ipa" download>{{BUTTON}}</a>
+  <p style="margin-top:8px"><small>{{INFO}}</small></p>
+ </div>
+ <div class="panel">
+  <b>Installation (Windows-PC + Kabel)</b>
+  <ol>
+   <li>IPA oben herunterladen.</li>
+   <li><a href="https://sideloadly.io" rel="noopener">Sideloadly</a> am PC öffnen, iPhone per Kabel anschließen.</li>
+   <li>Die IPA in Sideloadly ziehen, eigene Apple-ID eingeben (machst du selbst) und „Start“.</li>
+   <li>Am iPhone: Einstellungen → Allgemein → VPN &amp; Geräteverwaltung → Entwickler vertrauen.<br>
+       Einstellungen → Datenschutz &amp; Sicherheit → Entwicklermodus einschalten.</li>
+   <li>App öffnen, Server-Adresse <b>https://{{HOST}}</b> eintragen, dann im HUD unter Einstellungen den Kopplungscode eingeben.</li>
+  </ol>
+  <p><small>Mit kostenloser Apple-ID läuft die App 7 Tage, danach erneut mit Sideloadly installieren.</small></p>
+ </div>
+ <div class="panel">
+  <b>Ohne Installation</b>
+  <p>In Safari <a href="/">JARVIS öffnen</a> → Teilen → „Zum Home-Bildschirm“.</p>
+ </div>
+</main>
+</body>
+</html>
