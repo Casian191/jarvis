@@ -70,8 +70,9 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [x] Tägliches Backup als JSON (SQLite und MySQL) plus SQLite-Dateikopie, 14 Stück; Export/Import (Import lehnt Geheimnisse ab).
 
 ### M5 – Root-Server einrichten
-- [ ] Installationsskript für Linux: Python, MariaDB/MySQL, Caddy (automatisches HTTPS), Tailscale, systemd-Dienst.
-- [ ] Firewall: nur 80/443 öffentlich; Datenbank nur lokal.
+- [x] Installationsskript `deploy/install.sh`: Python, MariaDB/MySQL, Caddy (automatisches HTTPS über sslip.io oder eigene Domain), systemd-Dienst unter eigenem Benutzer. Anleitung: [SERVER.md](SERVER.md).
+- [x] Firewall: nur SSH/80/443; Datenbank nur lokal.
+- [ ] Ausführen auf 194.15.36.70 (du per SSH, oder ich nach Schlüssel-Einrichtung).
 - [ ] Anmeldung an der Website mit Passwort + Gerätekopplung; Rate-Limits (bestehender `public_gateway` als Vorlage).
 
 ### M6 – Autonomes Arbeiten an Projekten

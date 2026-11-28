@@ -1,0 +1,12 @@
+# Nur was der Root-Server (Linux) braucht – ohne Mikrofon, Bildschirm und Windows-Pakete.
+httpx>=0.27,<1
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+websockets>=12,<17
+pydantic>=2.7,<3
+sqlalchemy>=2.0,<3
+pymysql>=1.1,<3
+cryptography>=42
+edge-tts>=7,<8
+ddgs>=9,<10
+psutil>=6,<8

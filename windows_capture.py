@@ -1,7 +1,10 @@
 """Screenshot als PNG über Windows-GDI und Python-Standardbibliothek."""
 import ctypes
-from ctypes import wintypes
 import os
+try:  # unter Linux (Root-Server) gibt es diese Windows-Typen nicht vollständig
+    from ctypes import wintypes
+except (ImportError, ValueError):
+    wintypes = None
 import struct
 import zlib
 
