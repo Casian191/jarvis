@@ -58,20 +58,28 @@ const orb=$('orb'),graph=$('graph');
 const P=[];for(let i=0;i<420;i++){const y=1-2*(i+.5)/420,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let ang=0,pulse=0,level=0;
+// Emotionen: „neutral“ bleibt im HUD blau, andere Emotionen färben die Kugel (selbst erstellt im Dashboard).
+const HUD_BLUE=[60,150,255];let orbColor=[...HUD_BLUE],orbTarget=[...HUD_BLUE],moods=[],moodTimer=null;
+const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const tint=(c,m,a)=>'rgba('+(c[0]*m|0)+','+(c[1]*m|0)+','+(c[2]*m|0)+','+a+')';
+const towardWhite=(c,k)=>[c[0]+(255-c[0])*k,c[1]+(255-c[1])*k,c[2]+(255-c[2])*k];
+function setMood(name){const m=moods.find(e=>e.name===name);orbTarget=!m||name==='neutral'?[...HUD_BLUE]:hexRGB(m.color);clearTimeout(moodTimer);if(m&&name!=='neutral')moodTimer=setTimeout(()=>setMood('neutral'),25000)}
+async function loadMoods(){try{moods=await api('emotions')}catch(e){}}
 function drawOrb(){
+ for(let i=0;i<3;i++)orbColor[i]+=(orbTarget[i]-orbColor[i])*.05;const C=orbColor;
  const[x,w,h]=fit(orb),cx=w/2,cy=h/2,R=Math.min(w,h)*.3*(1+pulse*.05+level*.12);
  x.clearRect(0,0,w,h);
- const g=x.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.5);g.addColorStop(0,'rgba(60,150,255,.55)');g.addColorStop(.55,'rgba(30,100,220,.25)');g.addColorStop(1,'rgba(30,100,220,0)');
+ const g=x.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.5);g.addColorStop(0,tint(C,1,.55));g.addColorStop(.55,tint(C,.6,.25));g.addColorStop(1,tint(C,.6,0));
  x.fillStyle=g;x.beginPath();x.arc(cx,cy,R*1.5,0,7);x.fill();
  const ca=Math.cos(ang),sa=Math.sin(ang);
  for(const p of P){const X=p[0]*ca+p[2]*sa,Z=-p[0]*sa+p[2]*ca,k=(Z+1)/2;
-  x.fillStyle='rgba('+(120+k*100|0)+','+(180+k*60|0)+',255,'+(.15+k*.7)+')';
+  x.fillStyle=tint(towardWhite(C,.3+k*.4),1,(.15+k*.7));
   x.fillRect(cx+X*R,cy+p[1]*R,1.2+k*1.6,1.2+k*1.6)}
  x.lineWidth=Math.max(1,w/400);
  [[1.25,.5,[2,10]],[1.45,.3,[40,14,6,14]],[1.7,.22,[1,8]]].forEach(([m,al,dash],i)=>{
   x.save();x.translate(cx,cy);x.rotate(ang*(i%2?-1:1)*(1.2+i*.4));x.setLineDash(dash.map(v=>v*w/400));
-  x.strokeStyle='rgba(120,190,255,'+al+')';x.beginPath();x.arc(0,0,R*m,0,7);x.stroke();x.restore()});
- x.setLineDash([]);x.strokeStyle='rgba(120,190,255,.35)';
+  x.strokeStyle=tint(towardWhite(C,.35),1,al);x.beginPath();x.arc(0,0,R*m,0,7);x.stroke();x.restore()});
+ x.setLineDash([]);x.strokeStyle=tint(towardWhite(C,.35),1,.35);
  [[-1,0],[1,0],[0,-1],[0,1]].forEach(([a,b])=>{x.beginPath();x.moveTo(cx+a*R*1.8,cy+b*R*1.8);x.lineTo(cx+a*R*2.1,cy+b*R*2.1);x.stroke()});
 }
 function drawGraph(){
@@ -100,7 +108,7 @@ async function speak(text){
 async function ask(text,spoken=false){
  if(busy)return;busy=true;setState('think');$('reply').textContent='';reqs++;$('s-req').textContent=reqs;const t=performance.now();
  try{
-  const d=await api('chat',{text,session,input_device:device(),output_device:device(),spoken});
+  const d=await api('chat',{text,session,input_device:device(),output_device:device(),spoken});setMood(d.emotion||'neutral');
   $('reply').textContent=d.answer||(d.sleeping?'Ruhemodus. Mit „Hey JARVIS“ oder „Aufwachen JARVIS“ wecken.':'');
   $('s-lat').textContent=Math.round(performance.now()-t);
   for(const a of d.actions||[])if(a.tool==='iphone_shortcut_link'&&a.result&&a.result.url){const l=document.createElement('a');l.href=a.result.url;l.textContent=' · Kurzbefehl öffnen';l.style.color='var(--b2)';$('reply').append(l)}
@@ -164,6 +172,7 @@ $('cfgform').addEventListener('submit',async e=>{
 (async()=>{
  try{const r=await fetch('/api/local-session',{cache:'no-store'});if(r.ok){key=(await r.json()).token;store.set('jarvis-access',key)}}catch(e){}
  await poll();
+ if(key)loadMoods();
  if(!key){$('reply').textContent='Willkommen, Sir. Bitte unter Einstellungen den Zugangscode oder einen Kopplungscode eingeben.';setState('offline')}
  else if(params.has('voice'))listen();
 })();

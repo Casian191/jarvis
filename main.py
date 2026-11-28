@@ -37,6 +37,7 @@ import internet_call
 import phone_status
 import ai_provider
 import mail_tools
+import emotions
 from speech_turns import SpeechTurns
 from background_tasks import TaskStore
 
@@ -725,6 +726,11 @@ async def app_icon(name: str):
     return FileResponse(ROOT/'icons'/name, media_type='image/png')
 
 
+@app.get('/emotions.js')
+async def emotions_script():
+    return FileResponse(ROOT/'emotions.js',media_type='application/javascript')
+
+
 @app.get('/memory.js')
 async def memory_script():
     return FileResponse(ROOT/'memory.js',media_type='application/javascript')
@@ -768,6 +774,34 @@ async def cancel_task(body: CancelTask, request: Request):
 async def action_history(request: Request):
     await auth(request, VIEW)
     return await asyncio.to_thread(db.actions, 100)
+
+
+# --- Emotionen (Farben der Kugel) -----------------------------------
+class EmotionList(Model):
+    emotions: list
+
+
+@app.get('/api/emotions')
+async def emotion_list(request: Request):
+    await auth(request, VIEW)
+    return await asyncio.to_thread(emotions.load, db)
+
+
+@app.post('/api/emotions')
+async def emotion_save(body: EmotionList, request: Request):
+    await auth(request, OWNER)
+    try:
+        saved = await asyncio.to_thread(emotions.save, db, body.emotions)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    log_action('owner', 'owner', 'emotions_saved', {'count': len(saved)}, {'saved': True})
+    return saved
+
+
+@app.post('/api/emotions/reset')
+async def emotion_reset(request: Request):
+    await auth(request, OWNER)
+    return await asyncio.to_thread(emotions.save, db, [dict(item) for item in emotions.DEFAULTS])
 
 
 # --- Telefonstatus vom Linphone-Agent --------------------------------
@@ -1004,7 +1038,7 @@ async def handle_chat(body):
         # Läuft absichtlich VOR der Sitzungssperre, damit der Not-Aus nie warten muss.
         result = await emergency_stop(body.input_device)
         return {'answer': 'Alles gestoppt, Sir. Laufende Aufträge und offene Bestätigungen sind abgebrochen.',
-                'actions': [{'tool': 'emergency_stop', 'result': result}], 'stopped': True}
+                'actions': [{'tool': 'emergency_stop', 'result': result}], 'stopped': True, 'emotion': 'sorge'}
     generation = stop_generation
     async with lock_for(body.session):
         if not background_mode.get():
@@ -1136,6 +1170,9 @@ async def handle_chat(body):
                 recent = pair + recent
                 remaining -= size
             history = recent
+        moods = emotions.load(db)
+        if not background_mode.get():
+            prompt += emotions.prompt_hint(moods)
         messages = [{'role': 'system', 'content': prompt}, *history, {'role': 'user', 'content': body.text}]
         if background_mode.get():
             messages[0]['content'] += ' Du bearbeitest eine unbeaufsichtigte Hintergrundaufgabe. Nur Recherche und Lesen sind erlaubt. Liefere einen kompakten Bericht mit Quellen. Stelle keine Rückfragen und plane keine weiteren Aufgaben.'
@@ -1154,11 +1191,12 @@ async def handle_chat(body):
                         return {'answer': 'Abgebrochen, Sir.', 'actions': actions, 'stopped': True}
                     messages.append({k: message[k] for k in ('role', 'content', 'tool_calls') if k in message})
                     if not calls:
-                        answer = message.get('content') or 'Keine Antwort erhalten, Sir.'
+                        answer, mood = emotions.extract(message.get('content') or 'Keine Antwort erhalten, Sir.', moods)
+                        answer = answer or 'Erledigt, Sir.'
                         if not re.search(r'\bsir\b', answer, re.I):
                             answer = 'Sir, ' + answer
                         remember_turn(body.session, body.text, answer, body.input_device)
-                        return {'answer': answer, 'actions': actions}
+                        return {'answer': answer, 'actions': actions, 'emotion': mood}
                     if len(calls) > 8 or len(actions) + len(calls) > 16:
                         raise HTTPException(422, 'Aktionslimit erreicht.')
                     for call in calls:

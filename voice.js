@@ -1,5 +1,9 @@
 let waitingFinish=false;
 function finishOnPhone(){const selected=$('inputDevice').value;if(selected!=='auto')return ['iphone','android'].includes(selected);return /iPhone|iPad|Android/i.test(navigator.userAgent)&&!/OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent)}
+// Ohne HTTPS gibt der Browser kein Mikrofon frei: direkt zur HTTPS-Adresse (sslip) verlinken.
+function secureAddress(){const h=location.hostname;return /^\d{1,3}(\.\d{1,3}){3}$/.test(h)?'https://jarvis.'+h.replace(/\./g,'-')+'.sslip.io/':'https://'+location.host+'/'}
+function showSecureLink(){if(window.isSecureContext||document.getElementById('secureLink'))return;const a=document.createElement('a');a.id='secureLink';a.href=secureAddress();a.textContent='🔒 Für Mikrofon und Sprache: '+secureAddress();a.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;background:#ff8549;color:#201109;text-decoration:none;border-radius:3px;font-weight:600';document.body.append(a)}
+showSecureLink();
 let sleepingVoice=false,sleepAfter=45000,lastActivity=Date.now();
 let conversation=false, voiceGeneration=0, micStream=null, audioContext=null, recorder=null, meter=null;
 const voiceState=text=>$('voiceStatus').textContent=text;
@@ -32,7 +36,7 @@ async function startConversation(){
   if(conversation)return;
   if(requestBusy)return voiceState('Bitte warten, bis die aktuelle Antwort fertig ist.');
   try{
-    if(!window.isSecureContext)throw Error('Für das Quest-Mikrofon diese Website über HTTPS öffnen. HTTP über die PC-IP reicht nicht.');
+    if(!window.isSecureContext){showSecureLink();throw Error('Mikrofon braucht HTTPS. Bitte die sichere Adresse öffnen (Link oben).')}
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Mikrofonaufnahme nicht verfügbar. Seite in Edge/Chrome unter localhost oder HTTPS öffnen.');
     const status=await api('status');if(!status.ai_configured)throw Error('KI-API-Key fehlt. In .env eintragen und JARVIS neu starten.');
     sleepAfter=(status.voice?.sleep_timeout||45)*1000;lastActivity=Date.now();

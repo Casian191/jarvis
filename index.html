@@ -143,7 +143,7 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
   <div><b id="s-cores">–</b><span>Kerne</span></div>
  </footer>
 
- <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="memoryOpen">Gedächtnis</button><a href="/hud" style="display:inline-flex;align-items:center;padding:0 14px;min-height:42px;border:1px solid var(--ln);color:var(--b2);text-decoration:none">HUD</a><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
+ <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="memoryOpen">Gedächtnis</button><button id="emotionOpen">Emotionen</button><a href="/hud" style="display:inline-flex;align-items:center;padding:0 14px;min-height:42px;border:1px solid var(--ln);color:var(--b2);text-decoration:none">HUD</a><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
 <p id="privacyNote">Du sprichst, JARVIS antwortet. Audio zur Erkennung geht an den eingestellten KI-Anbieter; Conrad wird über Edge-TTS erzeugt. Bildschirmaufnahmen benötigen Freigabe. Linphone-Anrufe sind separat vom Dashboard.</p></main>
 
 <dialog id="dlg">
@@ -165,6 +165,15 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
    <label for="pairRedeem">Dieses Gerät mit einem Code koppeln</label><input id="pairRedeem" maxlength="20" autocomplete="off" placeholder="Code vom Haupt-Dashboard">
    <div class="a"><button type="button" id="pairRedeemButton">Koppeln</button></div>
   </details></form>
+</dialog>
+
+<dialog id="emoDlg" style="width:min(96vw,640px)">
+ <h2 style="color:var(--b2);font-size:17px">Emotionen</h2>
+ <p class="hint">JARVIS wählt bei jeder Antwort die passende Emotion, die Kugel nimmt ihre Farbe an. Name = ein Wort in Kleinbuchstaben; die Beschreibung hilft JARVIS bei der Auswahl. „neutral“ ist die Grundfarbe.</p>
+ <div id="emoList" style="max-height:50vh;overflow:auto;margin-top:8px"></div>
+ <div class="a" style="justify-content:flex-start"><button type="button" id="emoAdd">+ Neue Emotion</button><button type="button" id="emoReset">Standard wiederherstellen</button></div>
+ <p id="emoNotice" class="hint" aria-live="polite"></p>
+ <div class="a"><button type="button" id="emoClose">Schließen</button><button type="button" id="emoSave">Speichern</button></div>
 </dialog>
 
 <dialog id="memDlg" style="width:min(96vw,720px)">
@@ -199,7 +208,7 @@ let session=newId(),requestBusy=false,state='idle',reqs=0;const hist=Array(60).f
 async function api(path,body){const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.detail||'HTTP '+r.status);return data}
 function line(text){$('voiceStatus').textContent=text}
 async function refresh(){const d=await api('status');$('status').textContent=d.groq_configured?'Verbunden':'Groq-Key fehlt';await poll()}
-async function sendMessage(text,generation=null){requestBusy=true;state='think';const start=performance.now();try{const iphone=/iPhone|iPad/.test(navigator.userAgent);const inputDevice=$('inputDevice').value==='auto'?(/OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent)?'quest':iphone?'iphone':/Android/i.test(navigator.userAgent)?'android':'pc'):$('inputDevice').value;const d=await api('chat',{text,session,execution_device:$('device').value,input_device:inputDevice,output_device:inputDevice,spoken:true});reqs++;$('s-req').textContent=reqs;$('s-lat').textContent=Math.round(performance.now()-start);if(generation!==null&&(!conversation||generation!==voiceGeneration))return;$('shortcuts').replaceChildren();for(const a of d.actions||[]){if(a.tool==='iphone_shortcut_link'&&a.result.url?.startsWith('shortcuts://run-shortcut?')){const link=document.createElement('a');link.href=a.result.url;link.textContent='Kurzbefehl auf iPhone öffnen';$('shortcuts').append(link)}}waitingFinish=Boolean(d.waiting_for_finish);sleepingVoice=Boolean(d.sleeping);if(waitingFinish)voiceState('Ich höre weiter zu · sage fertig, wenn ich antworten soll');if(d.answer)await speakAnswer(d.answer);if(sleepingVoice)voiceState('Schlafmodus · wartet auf Aufwachen, JARVIS');await refreshTasks()}finally{requestBusy=false;state='idle'}}
+async function sendMessage(text,generation=null){requestBusy=true;state='think';const start=performance.now();try{const iphone=/iPhone|iPad/.test(navigator.userAgent);const inputDevice=$('inputDevice').value==='auto'?(/OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent)?'quest':iphone?'iphone':/Android/i.test(navigator.userAgent)?'android':'pc'):$('inputDevice').value;const d=await api('chat',{text,session,execution_device:$('device').value,input_device:inputDevice,output_device:inputDevice,spoken:true});if(typeof setEmotion==='function')setEmotion(d.emotion||'neutral');reqs++;$('s-req').textContent=reqs;$('s-lat').textContent=Math.round(performance.now()-start);if(generation!==null&&(!conversation||generation!==voiceGeneration))return;$('shortcuts').replaceChildren();for(const a of d.actions||[]){if(a.tool==='iphone_shortcut_link'&&a.result.url?.startsWith('shortcuts://run-shortcut?')){const link=document.createElement('a');link.href=a.result.url;link.textContent='Kurzbefehl auf iPhone öffnen';$('shortcuts').append(link)}}waitingFinish=Boolean(d.waiting_for_finish);sleepingVoice=Boolean(d.sleeping);if(waitingFinish)voiceState('Ich höre weiter zu · sage fertig, wenn ich antworten soll');if(d.answer)await speakAnswer(d.answer);if(sleepingVoice)voiceState('Schlafmodus · wartet auf Aufwachen, JARVIS');await refreshTasks()}finally{requestBusy=false;state='idle'}}
 let readings={};
 function metric(id,value,suffix,percent=value){$('v-'+id).textContent=value==null?'nicht verfügbar':Number(value).toFixed(1)+' '+suffix;$('b-'+id).style.width=percent==null?'0%':Math.max(0,Math.min(100,percent))+'%'}
 function paint(){const d=readings[$('teleDevice').value]||{};const online=d.status==='online';metric('cpu',online?d.cpu_percent:null,'%');metric('ram',online?d.ram_percent:null,'%');metric('tmp',online?d.temperature_c:null,'°C');metric('net',online&&d.network_bytes_per_second!=null?d.network_bytes_per_second/1024:null,'KB/s',null);$('sim').textContent=online?'LIVE':'OFFLINE';$('bat').textContent=online&&d.battery_percent!=null?d.battery_percent+' %'+(d.charging?' lädt':''):'nicht verfügbar';$('sourceInfo').textContent=d.source==='same_host_as_server'?'PC und Server sind dasselbe Gerät':d.hostname||d.note||'Gerätemeldung';$('s-cores').textContent=online?(d.cores??'–'):'–';hist.push(online?(d.cpu_percent??null):null);hist.shift();if(typeof paintSystemDetails==='function')paintSystemDetails(d,online)}
@@ -217,20 +226,26 @@ const P=[];for(let i=0;i<420;i++){const y=1-2*(i+.5)/420,r=Math.sqrt(1-y*y),a=i*
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let ang=0,pulse=0;
 
+// Farbe der Kugel: gleitet weich zur Farbe der aktuellen Emotion (siehe emotions.js).
+let orbColor=[255,92,42],orbTarget=[255,92,42];
+const tint=(c,m,a)=>'rgba('+(c[0]*m|0)+','+(c[1]*m|0)+','+(c[2]*m|0)+','+a+')';
+const towardWhite=(c,k)=>[c[0]+(255-c[0])*k,c[1]+(255-c[1])*k,c[2]+(255-c[2])*k];
 function drawOrb(){
+ for(let i=0;i<3;i++)orbColor[i]+=(orbTarget[i]-orbColor[i])*.05;
+ const C=orbColor;
  const[x,w,h]=fit(orb),cx=w/2,cy=h/2,R=Math.min(w,h)*.3*(1+pulse*.05);
  x.clearRect(0,0,w,h);
- const g=x.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.5);g.addColorStop(0,'rgba(255,92,42,.45)');g.addColorStop(.55,'rgba(210,50,25,.2)');g.addColorStop(1,'rgba(210,50,25,0)');
+ const g=x.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.5);g.addColorStop(0,tint(C,1,.45));g.addColorStop(.55,tint(C,.82,.2));g.addColorStop(1,tint(C,.82,0));
  x.fillStyle=g;x.beginPath();x.arc(cx,cy,R*1.5,0,7);x.fill();
  const ca=Math.cos(ang),sa=Math.sin(ang);
  for(const p of P){const X=p[0]*ca+p[2]*sa,Z=-p[0]*sa+p[2]*ca,k=(Z+1)/2;
-  x.fillStyle='rgba(255,'+(85+k*100|0)+','+(45+k*70|0)+','+(.15+k*.7)+')';
+  x.fillStyle=tint(towardWhite(C,k*.45),1,(.15+k*.7));
   x.fillRect(cx+X*R,cy+p[1]*R,1.2+k*1.6,1.2+k*1.6)}
  x.lineWidth=Math.max(1,w/400);
  [[1.25,.5,[2,10]],[1.45,.3,[40,14,6,14]],[1.7,.22,[1,8]]].forEach(([m,al,dash],i)=>{
   x.save();x.translate(cx,cy);x.rotate(ang*(i%2?-1:1)*(1.2+i*.4));x.setLineDash(dash.map(v=>v*w/400));
-  x.strokeStyle='rgba(255,145,85,'+al+')';x.beginPath();x.arc(0,0,R*m,0,7);x.stroke();x.restore()});
- x.setLineDash([]);x.strokeStyle='rgba(255,145,85,.35)';
+  x.strokeStyle=tint(towardWhite(C,.3),1,al);x.beginPath();x.arc(0,0,R*m,0,7);x.stroke();x.restore()});
+ x.setLineDash([]);x.strokeStyle=tint(towardWhite(C,.3),1,.35);
  [[-1,0],[1,0],[0,-1],[0,1]].forEach(([a,b])=>{x.beginPath();x.moveTo(cx+a*R*1.8,cy+b*R*1.8);x.lineTo(cx+a*R*2.1,cy+b*R*2.1);x.stroke()});
 }
 function drawGraph(){
@@ -251,4 +266,4 @@ const syncChannel=new BroadcastChannel('jarvis-core');
 if(visualOnly){syncChannel.onmessage=e=>{state=e.data.state;$('voiceStatus').textContent=e.data.text;$('state').textContent=e.data.label;$('callState').textContent=e.data.call};}
 else setInterval(()=>syncChannel.postMessage({state,text:$('voiceStatus').textContent,label:$('state').textContent,call:$('callState').textContent}),250);
 $('secondScreen').onclick=()=>window.open('/hud?overlay=1','jarvis-core','popup,width=900,height=650');
-</script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script><script src="/memory.js"></script></body></html>
+</script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script><script src="/memory.js"></script><script src="/emotions.js"></script></body></html>
