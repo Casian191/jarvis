@@ -27,7 +27,10 @@ apt-get install -y -qq python3 python3-venv python3-pip git curl ufw openssl mar
 PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org || hostname -I | awk '{print $1}')"
 DOMAIN="${JARVIS_DOMAIN:-$(echo "$PUBLIC_IP" | tr . -).sslip.io}"
 
-if ! command -v caddy >/dev/null; then
+USE_NGINX=0
+if command -v nginx >/dev/null || systemctl is-active --quiet nginx 2>/dev/null; then
+  USE_NGINX=1   # vorhandenes nginx weiterverwenden, andere Seiten bleiben unverändert
+elif ! command -v caddy >/dev/null; then
   say "Caddy (automatisches HTTPS) installieren"
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
@@ -123,8 +126,12 @@ systemctl daemon-reload
 systemctl enable jarvis >/dev/null
 systemctl restart jarvis
 
-say "HTTPS für ${DOMAIN}"
-cat > /etc/caddy/Caddyfile <<CADDY
+if [ "$USE_NGINX" = 1 ]; then
+  say "Webzugang über nginx (IP + HTTPS-Adresse)"
+  JARVIS_IP="$PUBLIC_IP" JARVIS_DOMAIN="$DOMAIN" bash "$DIR/deploy/nginx.sh"
+else
+  say "HTTPS für ${DOMAIN}"
+  cat > /etc/caddy/Caddyfile <<CADDY
 ${DOMAIN} {
     encode gzip
     header {
@@ -136,15 +143,23 @@ ${DOMAIN} {
     reverse_proxy 127.0.0.1:8000
 }
 CADDY
-systemctl enable caddy >/dev/null
-systemctl reload caddy 2>/dev/null || systemctl restart caddy
+  systemctl enable caddy >/dev/null
+  systemctl reload caddy 2>/dev/null || systemctl restart caddy
+fi
 
-say "Firewall (SSH, 80, 443)"
+say "Firewall"
 SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
-ufw allow "${SSH_PORT:-22}/tcp" >/dev/null
-ufw allow 80/tcp >/dev/null
-ufw allow 443/tcp >/dev/null
-ufw --force enable >/dev/null
+if ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  echo "Firewall war aktiv – Regeln für SSH, 80 und 443 ergänzt."
+elif [ "${JARVIS_FIREWALL:-0}" = 1 ]; then
+  ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  ufw --force enable >/dev/null
+  echo "Firewall eingeschaltet (nur SSH, 80, 443)."
+else
+  echo "Firewall nicht verändert (andere Dienste auf dem Server sollen nicht ausgesperrt werden)."
+  echo "Einschalten bei Bedarf: JARVIS_FIREWALL=1 bash install.sh"
+fi
 
 say "Prüfen"
 for _ in $(seq 1 20); do
@@ -161,7 +176,8 @@ cat <<DONE
 
 ==============================================================
  JARVIS ist installiert.
- Adresse:       https://${DOMAIN}
+ Hauptseite:    http://${PUBLIC_IP}
+ Mit HTTPS:     https://${DOMAIN}   (Download-Links, iPhone, Mikrofon)
  Zugangscode:   ${NEW_TOKEN:-(unverändert, steht in ${DIR}/.env bei JARVIS_TOKEN)}
                 → auf dem Handy/PC einmal eingeben, dann Geräte koppeln.
  Groq-Key:      ${DIR}/.env  (danach: systemctl restart jarvis)
