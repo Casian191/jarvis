@@ -10,6 +10,8 @@ set -euo pipefail
 REPO="${JARVIS_REPO:-https://github.com/Casian191/jarvis.git}"
 DIR=/opt/jarvis
 SERVICE_USER=jarvis
+PUBLIC_PORT="${JARVIS_PUBLIC_PORT:-8923}"   # öffentlich: http://<IP>:8923
+INTERNAL_PORT="${JARVIS_INTERNAL_PORT:-8924}" # nur lokal, hinter nginx
 
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31mFehler: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -86,6 +88,7 @@ JARVIS_AI_PROVIDER=groq
 JARVIS_TOKEN=${TOKEN}
 DATABASE_URL=mysql+pymysql://jarvis:${DBPASS}@127.0.0.1/jarvis
 JARVIS_HOST=127.0.0.1
+JARVIS_PORT=${INTERNAL_PORT}
 JARVIS_PC_REMOTE=true
 JARVIS_PHONE_AUTOSTART=false
 JARVIS_SLEEP_TIMEOUT=45
@@ -128,7 +131,7 @@ systemctl restart jarvis
 
 if [ "$USE_NGINX" = 1 ]; then
   say "Webzugang über nginx (IP + HTTPS-Adresse)"
-  JARVIS_IP="$PUBLIC_IP" JARVIS_DOMAIN="$DOMAIN" bash "$DIR/deploy/nginx.sh"
+  JARVIS_IP="$PUBLIC_IP" JARVIS_DOMAIN="$DOMAIN" JARVIS_PUBLIC_PORT="$PUBLIC_PORT" JARVIS_INTERNAL_PORT="$INTERNAL_PORT" bash "$DIR/deploy/nginx.sh"
 else
   say "HTTPS für ${DOMAIN}"
   cat > /etc/caddy/Caddyfile <<CADDY
@@ -140,7 +143,7 @@ ${DOMAIN} {
         Referrer-Policy "no-referrer"
         -Server
     }
-    reverse_proxy 127.0.0.1:8000
+    reverse_proxy 127.0.0.1:${INTERNAL_PORT}
 }
 CADDY
   systemctl enable caddy >/dev/null
@@ -150,10 +153,10 @@ fi
 say "Firewall"
 SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
 if ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
-  echo "Firewall war aktiv – Regeln für SSH, 80 und 443 ergänzt."
+  ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow "${PUBLIC_PORT}/tcp" >/dev/null
+  echo "Firewall war aktiv – Regeln für SSH, 80, 443 und ${PUBLIC_PORT} ergänzt."
 elif [ "${JARVIS_FIREWALL:-0}" = 1 ]; then
-  ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  ufw allow "${SSH_PORT:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow "${PUBLIC_PORT}/tcp" >/dev/null
   ufw --force enable >/dev/null
   echo "Firewall eingeschaltet (nur SSH, 80, 443)."
 else
@@ -163,10 +166,10 @@ fi
 
 say "Prüfen"
 for _ in $(seq 1 20); do
-  curl -fsS -o /dev/null http://127.0.0.1:8000/ && break
+  curl -fsS -o /dev/null http://127.0.0.1:${INTERNAL_PORT}/ && break
   sleep 1
 done
-if curl -fsS -o /dev/null http://127.0.0.1:8000/; then
+if curl -fsS -o /dev/null http://127.0.0.1:${INTERNAL_PORT}/; then
   echo "JARVIS läuft."
 else
   echo "JARVIS antwortet noch nicht. Protokoll ansehen: journalctl -u jarvis -n 50"
@@ -176,8 +179,8 @@ cat <<DONE
 
 ==============================================================
  JARVIS ist installiert.
- Hauptseite:    http://${PUBLIC_IP}
- Mit HTTPS:     https://${DOMAIN}   (Download-Links, iPhone, Mikrofon)
+ Hauptseite:    http://${PUBLIC_IP}:${PUBLIC_PORT}
+ iPhone-App:    https://${DOMAIN}/download
  Zugangscode:   ${NEW_TOKEN:-(unverändert, steht in ${DIR}/.env bei JARVIS_TOKEN)}
                 → auf dem Handy/PC einmal eingeben, dann Geräte koppeln.
  Groq-Key:      ${DIR}/.env  (danach: systemctl restart jarvis)

@@ -1410,19 +1410,20 @@ def start():
         import native_voice
         native_voice.run(sys.modules[__name__])
         raise SystemExit(0)
-    print('JARVIS: http://127.0.0.1:8000')
+    port = int(os.environ.get('JARVIS_PORT', '8000'))
+    print(f'JARVIS: http://127.0.0.1:{port}')
     print('Lokaler Zugangscode (im Webchat eingeben): ' + TOKEN)
     host = os.environ.get('JARVIS_HOST', '127.0.0.1')
     cert, keyfile = os.environ.get('JARVIS_SSL_CERT'), os.environ.get('JARVIS_SSL_KEY')
     if host != '127.0.0.1' and not (cert and keyfile):
         raise SystemExit('Für Netzwerkzugriff JARVIS_SSL_CERT und JARVIS_SSL_KEY setzen (HTTPS).')
     if '--open-dashboard' in sys.argv:
-        threading.Timer(1.5, lambda: webbrowser.open(('https' if cert else 'http')+'://127.0.0.1:8000')).start()
+        threading.Timer(1.5, lambda: webbrowser.open(('https' if cert else 'http')+f'://127.0.0.1:{port}')).start()
     import phone_service
     import uvicorn
     phone_process=phone_service.start()
     try:
-        uvicorn.run(app, host=host, port=8000, ssl_certfile=cert or None, ssl_keyfile=keyfile or None,
+        uvicorn.run(app, host=host, port=port, ssl_certfile=cert or None, ssl_keyfile=keyfile or None,
                     log_level='warning', ws_max_size=8_000_000)
     finally:
         phone_service.stop(phone_process)
