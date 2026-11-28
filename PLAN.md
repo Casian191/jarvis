@@ -75,8 +75,9 @@ Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor gr�
 - [ ] Anmeldung an der Website mit Passwort + Gerätekopplung; Rate-Limits (bestehender `public_gateway` als Vorlage).
 
 ### M6 – Autonomes Arbeiten an Projekten
-- [ ] Tools: Projekt einlesen, Fehler suchen, `git status/diff/commit` (kein push ohne Bestätigung), Tests ausführen (nur freigegebene Befehle wie `python -m pytest`), Backup vor jeder Änderung.
-- [ ] Mehrstufiger Plan mit Zwischenbericht; riskante Schritte warten auf deine Bestätigung.
+- [x] `project_tools.py`: `project_overview`, `project_find_errors` (Python-Syntax), `search_code`, `git_status/diff/log`, `git_commit` (Bestätigung, kein push), `run_tests` (Gradle/npm/pytest/unittest, Bestätigung, 5 Min., ohne Geheimnisse in der Umgebung). Sicherung vor Änderungen über `edit_file`.
+- [x] JARVIS plant mehrstufig (Überblick → Fehler → Lesen → Erklären → Ändern → Testen → Bericht); Tests und Commits warten auf Bestätigung. Funktioniert lokal und über den Windows-Agent.
+- [ ] Live-Test mit einem echten Projekt (braucht neuen Groq-Key und `JARVIS_ALLOWED_DIRS`).
 
 ### M7 – Telefonie
 - [x] `linphone_jarvis.py` läuft auf dem PC und kann jetzt mit dem Root-Server gekoppelt werden (`--pair CODE --server …`); lokal funktioniert er weiter wie bisher.

@@ -7,7 +7,10 @@ import uuid
 PC_TOOLS={'open_camera','list_apps','open_app','open_url','search_web','device_info','list_windows','window_action',
           'screen_info','pc_click','pc_type_text','pc_media','list_dir','read_file','write_file',
           'edit_file','check_python','shutdown_pc','cancel_shutdown','capture_screen','list_allowed_folders',
-          'internet_call_owner'}
+          'internet_call_owner','project_overview','project_find_errors','search_code','git_status','git_diff',
+          'git_log','git_commit','run_tests'}
+# Werkzeuge, die länger als üblich dauern dürfen (Sekunden)
+TOOL_TIMEOUTS={'run_tests':300,'project_find_errors':60,'project_overview':30,'search_code':30,'git_commit':30}
 lock=threading.RLock()
 jobs={}
 last_seen=0.0
@@ -37,7 +40,8 @@ def online():
     return _sender is not None or time.monotonic()-last_seen<20
 
 
-def dispatch(tool,args,approved=False):
+def dispatch(tool,args,approved=False,timeout=None):
+    timeout=timeout or TOOL_TIMEOUTS.get(tool,30)
     if tool not in PC_TOOLS:
         raise ValueError('Tool ist nicht für den PC-Agent freigegeben.')
     with lock:
@@ -46,7 +50,7 @@ def dispatch(tool,args,approved=False):
         if len(jobs)>=10:
             raise ValueError('PC-Auftragslimit erreicht.')
         key=uuid.uuid4().hex
-        job={'id':key,'tool':tool,'args':dict(args),'approved':approved,'expires':time.monotonic()+30,
+        job={'id':key,'tool':tool,'args':dict(args),'approved':approved,'expires':time.monotonic()+timeout,
              'state':'queued','event':threading.Event(),'result':None}
         jobs[key]=job
         sender=_sender
@@ -58,7 +62,7 @@ def dispatch(tool,args,approved=False):
                 sender({'type':'job','id':key,'tool':tool,'args':dict(args),'approved':approved})
             except Exception:
                 raise ValueError('PC-Agent ist nicht erreichbar.')
-        if not job['event'].wait(30):
+        if not job['event'].wait(timeout):
             raise ValueError('PC-Zeitlimit erreicht. Eine schon gestartete Aktion könnte noch laufen; nicht automatisch wiederholen.')
         return job['result']
     finally:

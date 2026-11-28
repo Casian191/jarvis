@@ -9,6 +9,8 @@
 > **Neu seit M4:** Dashboard-Taste **Gedächtnis**: suchen, bearbeiten, löschen, neue Einträge, Export/Import, „Jetzt sichern“. Automatische tägliche Sicherung in `data/backups` (14 Stück). „JARVIS, vergiss das“ löscht die zuletzt gespeicherte Information. API: `GET/POST /api/memory`, `POST /api/memory/delete`, `GET /api/memory/export`, `POST /api/memory/import`, `GET/POST /api/backups`.
 >
 > **Neu seit M7/M8:** Linphone-Telefon-Agent kann mit dem Root-Server gekoppelt werden (`python linphone_jarvis.py --pair CODE --server https://…`), „Stopp JARVIS“ und „Auflegen“ im Anruf. iPhone: Web-App (Zum Home-Bildschirm) und iOS-App in `ios/`, IPA-Bau über GitHub Actions – siehe [IPHONE.md](IPHONE.md).
+>
+> **Neu seit M6:** Projektarbeit – „JARVIS, überprüfe mein Minecraft-Projekt auf Fehler“: Überblick, Fehlersuche, Codesuche, Git-Status/Diff/Log, Commit (mit Bestätigung, ohne Hochladen), Tests ausführen (Gradle/npm/pytest/unittest, mit Bestätigung). Nur in Ordnern aus `JARVIS_ALLOWED_DIRS`.
 
 **Aktueller Start:** `python main.py` startet die Sprachwebsite mit Groq und dauerhaft gespeicherten Hintergrundaufgaben. Aktuelle Anleitung: [WEBSITE.md](WEBSITE.md). Für direkte PC-Sprache ohne Browser: `python main.py --voice`, siehe [STARTEN.md](STARTEN.md).
 
