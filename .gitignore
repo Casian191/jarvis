@@ -1,0 +1,22 @@
+# Geheimnisse – niemals hochladen
+.env
+.env.*
+!.env.example
+Migration.json
+certs/
+
+# Lokale Daten (Gedächtnis, Aufgaben, Logs)
+data/
+workspace/
+*.log
+
+# Python
+__pycache__/
+.venv/
+
+# Externe Werkzeuge
+tools/platform-tools/
+tools/cloudflared/
+
+# Archiv alter Kopien
+_archiv/

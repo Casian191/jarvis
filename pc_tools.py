@@ -1,0 +1,119 @@
+"""Kontrollierte Dateiwerkzeuge und Hintergrundrecherche."""
+from pathlib import Path
+import httpx
+import ast
+import uuid
+
+WORKSPACE = Path(__file__).resolve().parent / 'workspace'
+
+
+def safe_path(path):
+    base = WORKSPACE.resolve()
+    result = (base / path).resolve()
+    if not result.is_relative_to(base):
+        raise ValueError('Dateizugriff ist auf den JARVIS-Arbeitsordner begrenzt.')
+    if any(part.startswith('.') for part in result.relative_to(base).parts):
+        raise ValueError('Versteckte Konfigurationsdateien sind nicht freigegeben.')
+    return result
+
+
+def list_dir(path='.'):
+    WORKSPACE.mkdir(exist_ok=True)
+    target = safe_path(path)
+    return [{'name': p.name, 'type': 'directory' if p.is_dir() else 'file'} for p in list(target.iterdir())[:200] if not p.name.startswith('.')]
+
+
+def read_file(path):
+    target = safe_path(path)
+    if target.stat().st_size > 100000:
+        raise ValueError('Datei zu groß (maximal 100 KB).')
+    return target.read_text(encoding='utf-8')[:8000]
+
+
+def write_file(path, content):
+    target = safe_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with target.open('x', encoding='utf-8') as file:
+            file.write(content)
+    except FileExistsError:
+        raise ValueError('Datei existiert bereits. Einen neuen Dateinamen verwenden.')
+    return {'status': 'created', 'path': str(target.relative_to(WORKSPACE.resolve())), 'characters': len(content)}
+
+
+def check_python(path):
+    target = safe_path(path)
+    if target.suffix != '.py':
+        raise ValueError('Nur Python-Dateien können geprüft werden.')
+    source = read_file(path)
+    if target.stat().st_size > 8000:
+        raise ValueError('Python-Prüfung unterstützt derzeit maximal 8000 Zeichen.')
+    try:
+        ast.parse(source, filename=path)
+    except SyntaxError as error:
+        return {'valid':False, 'line':error.lineno, 'column':error.offset, 'error':error.msg}
+    return {'valid':True, 'verification':'Python-Syntax geprüft. Programm wurde nicht ausgeführt; Laufzeitverhalten nicht geprüft.'}
+
+
+def edit_file(path, old_text, new_text):
+    if not old_text:
+        raise ValueError('Der zu ersetzende Text darf nicht leer sein.')
+    target = safe_path(path)
+    if target.stat().st_size > 100000:
+        raise ValueError('Datei zu groß.')
+    source = target.read_text(encoding='utf-8')
+    if source.count(old_text) != 1:
+        raise ValueError('Alter Text muss exakt einmal vorkommen. Datei zuerst lesen.')
+    replacement = source.replace(old_text, new_text, 1)
+    backup = safe_path('backups/'+uuid.uuid4().hex+'-'+target.name)
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_text(source, encoding='utf-8')
+    target.write_text(replacement, encoding='utf-8')
+    return {'status':'updated', 'backup':str(backup.relative_to(WORKSPACE.resolve())), 'characters':len(replacement)}
+
+
+def get_weather(city):
+    with httpx.Client(timeout=3) as client:
+        geo = client.get('https://geocoding-api.open-meteo.com/v1/search', params={'name': city, 'count': 1, 'language': 'de'})
+        geo.raise_for_status()
+        places = geo.json().get('results', [])
+        if not places:
+            raise ValueError('Ort nicht gefunden.')
+        place = places[0]
+        weather = client.get('https://api.open-meteo.com/v1/forecast', params={'latitude': place['latitude'], 'longitude': place['longitude'], 'timezone': 'auto', 'forecast_days': 3, 'current': 'temperature_2m,weather_code,wind_speed_10m', 'daily': 'temperature_2m_max,temperature_2m_min,precipitation_probability_max'})
+        weather.raise_for_status()
+        return {'city': place['name'], 'country': place.get('country'), 'source': 'Open-Meteo', **weather.json()}
+
+
+def web_search(query):
+    try:
+        from ddgs import DDGS
+    except ImportError:
+        return simple_search(query)
+    results = DDGS(timeout=5).text(query, max_results=5)
+    return [{'title': str(r.get('title', ''))[:200], 'url': str(r.get('href', ''))[:1000], 'text': str(r.get('body', ''))[:1000]} for r in results][:5]
+
+
+def simple_search(query):
+    from html.parser import HTMLParser
+    from urllib.parse import urlparse, parse_qs
+    class Results(HTMLParser):
+        def __init__(self):
+            super().__init__();self.rows=[];self.active=None
+        def handle_starttag(self,tag,attrs):
+            attributes=dict(attrs)
+            if tag=='a' and 'result__a' in attributes.get('class','').split():
+                href=attributes.get('href','')
+                if href.startswith('//'):href='https:'+href
+                parsed=urlparse(href)
+                target=parse_qs(parsed.query).get('uddg',[href])[0]
+                if urlparse(target).scheme in ('https','http'):
+                    self.active={'title':'','url':target[:1000]};self.rows.append(self.active)
+        def handle_data(self,data):
+            if self.active is not None:self.active['title']=(self.active['title']+data)[:200]
+        def handle_endtag(self,tag):
+            if tag=='a':self.active=None
+    response=httpx.get('https://html.duckduckgo.com/html/',params={'q':query},timeout=5,headers={'User-Agent':'Mozilla/5.0'})
+    response.raise_for_status()
+    parser=Results();parser.feed(response.text[:500000])
+    return parser.rows[:5] or {'error':'Suchdienst liefert keine Ergebnisse oder blockiert die Anfrage.'}

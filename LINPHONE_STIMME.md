@@ -1,0 +1,17 @@
+# JARVIS nimmt Linphone-Anrufe an und spricht im Telefon
+
+**Dashboard-Integration:** Mit JARVIS_PHONE_AUTOSTART=true startet der Telefonagent beim PC-Dashboard-Start automatisch als Unterprozess. Das Passwort wird im gemeinsamen Terminal einmal verdeckt abgefragt. Ein bereits laufender Agent mit aktueller Statusmeldung wird nicht erneut gestartet. Im Dashboard zeigt die iPhone-Gerätekarte „Telefon bereit“, „Anruf klingelt“ oder „Im Linphone-Gespräch“. Alte Statusmeldungen verfallen nach zehn Sekunden. Die Anzeige bestätigt den SIP-/SDK-Zustand, nicht, ob du Audio tatsächlich hörst. Bei integriertem Start verwendet das Telefon denselben lokalen JARVIS-Backendprozess wie das Dashboard. Ein vom öffentlichen Tunnel-Starter verdeckt gestarteter Server fragt kein Telefonpasswort ab; starte für Telefonbetrieb zuerst das Dashboard normal am PC.
+
+START_LINPHONE_JARVIS.cmd startet einen eigenen Agenten mit der auf Windows installierten Liblinphone-Bibliothek. Dieser Agent ist selbst der SIP-Endpunkt des JARVIS-Kontos; die Linphone-Desktopoberfläche wird dafür nicht benötigt. Die Bibliothek und der MP3-Decoder wurden auf diesem PC erfolgreich geladen. Die automatische SDK-Anmeldung mit den bereits gespeicherten MD5-Zugangsdaten scheiterte beim Prüfungslauf mit SIP 401. Deshalb fragt der Starter das echte Linphone-Passwort des JARVIS-Kontos verdeckt ab. Es wird nur im Arbeitsspeicher verwendet, nicht in .env gespeichert.
+
+Vor Start Linphone vollständig beenden (auch im Infobereich), damit nicht zwei Anwendungen dasselbe Telefonkonto betreiben. Falls sie während eines Telefonats offen ist, erst das Gespräch beenden. JARVIS-SIP-Identität und die erlaubte iPhone-Adresse stehen in .env. Keine Passwörter oder Digest-Hashes teilen.
+
+Wenn das Startfenster „JARVIS-Telefonkonto verbunden“ zeigt, kannst du von deinem iPhone-Linphone-Konto die JARVIS-Adresse anrufen. Der Agent prüft die Anrufer-SIP-Adresse gegen den fest hinterlegten iPhone-Empfänger, nimmt nur diesen automatisch als Audioanruf an und deaktiviert Video. Eine SIP-Adressprüfung ist keine zusätzliche starke Identitätsprüfung des Anrufers.
+
+Audiobetrieb erfolgt über Linphones Dateischnittstelle statt über Windows-Soundkarten. PC-Mikrofon und PC-Lautsprecher werden nicht als Gesprächsgeräte verwendet. Eingehendes Telefon-Audio wird in einer temporären WAV-Datei verarbeitet und an Groq-STT geschickt; die Antwort erzeugt Edge-TTS mit Conrad. PCM-WAV-Antworten werden über den Linphone-Call-Player in den Anruf gesendet. Während der Antwort oder KI-Verarbeitung wird neue Sprache ignoriert; Gespräch abwechselnd, keine gleichzeitige Unterbrechung.
+
+Bei Anrufende werden temporäre Dateien entfernt; JARVIS-Gesprächskontext bleibt nur solange der Prozess läuft. „Auflegen“ oder „Anruf beenden“ beendet den Anruf. „Geh schlafen“ und „Aufwachen, JARVIS“ pausieren bzw. aktivieren Antworten innerhalb des Anrufs. Zum Agenten-Beenden Strg+C.
+
+Ein reales verbundenes Sprachgespräch wurde noch nicht getestet, da die Kontoanmeldung beim ersten Test scheiterte. Nach erfolgreicher Passwortanmeldung müssen Annahme, Remote-Audio und Aufnahme mit dem iPhone geprüft werden. Keine bestätigte fertige Telefonverbindung bis zu diesem Test.
+
+Die Website-Schaltflächen für Anruf, Klingelton und Annehmen/Ablehnen wurden entfernt. Im Dashboard bleibt normale Sprachbedienung (Start/Stop). Website-Telefonfunktionen sind unabhängig von diesem SDK-Agenten.

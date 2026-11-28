@@ -1,0 +1,114 @@
+# JARVIS – Entwicklungsplan (Phase 2)
+
+Stand: 28.11.2026 · Grundlage: Bestandsaufnahme der Kopie in `Desktop\jarvis claude`
+(Original-Sicherung `JARVIS_V1_Sicherung_20261010_125148` bleibt unverändert).
+
+## Zielarchitektur
+
+```
+            ┌──────────── Root-Server (24/7) ─────────────────────┐
+iPhone  ────┤  JARVIS-Zentrale                                     │
+(Web-App /  │  · FastAPI + WebSocket (HTTPS über Caddy)            │
+ IPA)       │  · MySQL/MariaDB: Gedächtnis, Gespräche, Geräte,     │
+Android ────┤    Rechte, Aktionsprotokoll                          │
+Laptop  ────┤  · Groq (Chat, Whisper, Vision)                      │
+Website ────┤  · Edge-TTS-Stimme · Wetter · Websuche · Aufgaben    │
+            └──────────────▲───────────────────────────────────────┘
+                           │ Tailscale (verschlüsselt, kein offener Port zu Hause)
+              ┌────────────┴────────────┐
+              │ Windows-Agent (Heim-PC) │  Programme, Dateien, Git, Tests,
+              │ + lokales „Hey JARVIS“  │  Bildschirm – nur freigegebene Ordner,
+              └─────────────────────────┘  Bestätigung für riskante Aktionen
+```
+
+Grundsätze:
+- **Antwort auf dem Gerät, von dem die Frage kommt**: jedes Gerät hält eine WebSocket-Verbindung; der Server schickt Text + Audio an genau diese Verbindung.
+- **PC aus ⇒ Rest läuft weiter**: Chat, Gedächtnis, Wetter, Aufgaben laufen auf dem Server. PC-Tools melden „PC offline“, Wake-on-LAN bleibt möglich (über einen Knoten im Heimnetz, z. B. Laptop/Raspberry Pi/Tailscale-Subnet).
+- **Bestehender Code bleibt Basis**: Tool-Registry, Bestätigungslogik, `pc_tools`, `desktop_tools`, `devices`, `telemetry`, `speech_output`, `ai_provider`, Dashboard-Design werden weiterverwendet und nur umgehängt.
+- **Lokaler Betrieb bleibt möglich**: Datenbank-Schicht unterstützt SQLite (lokal/Test) und MySQL (Server) über dieselbe Schnittstelle.
+
+## Meilensteine
+
+Jeder Meilenstein endet mit: Tests grün, kurze Testanleitung, Sicherung vor größeren Änderungen.
+
+### M0 – Sicherheit & Aufräumen (zuerst, klein)
+- [ ] (Du) Neuen Groq-Key erstellen, Google-Passwort ändern falls identisch.
+- [ ] `Migration.json` aus dem Projekt entfernen (nach deinem OK), in `.gitignore` aufnehmen.
+- [ ] Neuen starken `JARVIS_TOKEN` erzeugen (≥ 32 Zeichen).
+- [ ] Standard-KI-Anbieter im Code auf **Groq** stellen; OpenAI nur noch optional.
+- [ ] Tests von echter `.env` entkoppeln (die 2 fehlschlagenden Tests reparieren).
+- [ ] Doppelordner `Ausgetauschte_Dateien` in ein Archiv verschieben (nicht löschen).
+- [ ] Git installieren, Repository anlegen (privat), `.env`/`data/` ausschließen.
+
+### M1 – Neues Fundament: FastAPI, WebSocket, Datenbank
+- [ ] `web_runtime.py`-Routen 1:1 nach FastAPI übertragen (gleiche URLs ⇒ Dashboard läuft weiter).
+- [ ] WebSocket `/ws` pro Gerät: Chat, Statusmeldungen, Audio-Antworten, Bestätigungsdialoge.
+- [ ] Datenbank-Schicht (SQLAlchemy): Tabellen `memories`, `conversations`, `messages`, `devices`, `action_log`, `tasks`, `settings`. SQLite lokal, MySQL auf dem Server.
+- [ ] Migration: vorhandene JSON-Daten → Datenbank.
+- [ ] Globale Chat-Sperre durch Sperre pro Sitzung ersetzen (mehrere Geräte gleichzeitig).
+
+### M2 – Geräte, Rechte, Windows-Agent
+- [ ] Geräte-Registrierung mit eigenem Token pro Gerät (koppeln per Einmal-Code im Dashboard).
+- [ ] Rollen: `owner` (alles), `device` (nur eigene Funktionen), `readonly`.
+- [ ] Windows-Agent auf Basis `laptop_agent.py`: WebSocket statt Polling, verbindet sich ausgehend über Tailscale.
+- [ ] Freigegebene Ordner per Konfiguration (z. B. Projekte-Ordner) statt nur `workspace`.
+- [ ] Jede Aktion ins `action_log` (wer, welches Gerät, was, Ergebnis).
+- [ ] **„Stopp JARVIS“**: bricht laufende Aufgaben und Agent-Aktionen sofort ab, auf allen Geräten.
+
+### M3 – Sprache: „Hey JARVIS“, Schlafmodus, Unterbrechen
+- [ ] Lokales Wake Word mit **openWakeWord** (fertiges „hey_jarvis“-Modell) im Windows-Agent und auf dem Laptop. Kein Audio verlässt das Gerät vor dem Wake Word.
+- [ ] Ablauf: Wake Word → Bestätigungston → Aufnahme → Groq-Whisper → Antwort → Sprachausgabe auf demselben Gerät.
+- [ ] Schlafmodus: konfigurierbarer Timeout, „JARVIS, schlafen“, „JARVIS, Ruhemodus“.
+- [ ] Unterbrechen während der Antwort (Wake Word oder Tastendruck stoppt die Wiedergabe).
+- [ ] Browser/Handy: Sprachmodus bei geöffneter Seite (Browser erlauben kein Mithören im Hintergrund).
+
+### M4 – Gedächtnis-Verwaltung
+- [ ] Dashboard-Seite: Liste, Suche, Bearbeiten, Löschen, Kategorien.
+- [ ] „JARVIS, vergiss das“ bezieht sich auf das zuletzt Gespeicherte/Besprochene.
+- [ ] Tägliches Backup (MySQL-Dump), Export/Import.
+
+### M5 – Root-Server einrichten
+- [ ] Installationsskript für Linux: Python, MariaDB/MySQL, Caddy (automatisches HTTPS), Tailscale, systemd-Dienst.
+- [ ] Firewall: nur 80/443 öffentlich; Datenbank nur lokal.
+- [ ] Anmeldung an der Website mit Passwort + Gerätekopplung; Rate-Limits (bestehender `public_gateway` als Vorlage).
+
+### M6 – Autonomes Arbeiten an Projekten
+- [ ] Tools: Projekt einlesen, Fehler suchen, `git status/diff/commit` (kein push ohne Bestätigung), Tests ausführen (nur freigegebene Befehle wie `python -m pytest`), Backup vor jeder Änderung.
+- [ ] Mehrstufiger Plan mit Zwischenbericht; riskante Schritte warten auf deine Bestätigung.
+
+### M7 – Telefonie
+- [ ] Bestehende Linphone-Lösung (`linphone_jarvis.py`, Windows-SDK) vorerst auf dem PC weiterbetreiben.
+- [ ] Server-Variante: SIP-Konto auf dem Root-Server, JARVIS nimmt Anrufe an (Linux-fähige SIP-Bibliothek).
+- [ ] Echte Telefonnummer nur über einen SIP-Anbieter möglich (meist wenige € pro Monat) – optional.
+
+### M8 – iPhone
+- [ ] Sofort: Website als **Web-App** auf dem Homescreen (Mikrofon, Sprache, Chat – ohne Apple-Signatur).
+- [ ] Danach: kleine iOS-App (WebView-Hülle + Siri-Kurzbefehl „JARVIS“), gebaut per **GitHub Actions** zu einer **IPA**.
+- [ ] Signatur: kostenlose Apple-ID (App läuft 7 Tage, dann neu installieren, z. B. mit Sideloadly/AltStore) oder Apple-Entwicklerkonto (99 €/Jahr).
+- Grenze: iOS erlaubt kein dauerhaftes Mithören – „Hey JARVIS“ auf dem iPhone nur über Siri-Kurzbefehl.
+
+### M9 – Smart Home & weitere Geräte
+- [ ] Smart Plugs über lokale API (je nach Marke, z. B. Shelly/Tasmota) oder Home Assistant.
+- [ ] Fire TV / Quest (vorhanden) an den neuen Agent anbinden.
+- [ ] Optional Raspberry Pi als Heimnetz-Knoten (Wake-on-LAN, Sprachknoten).
+
+### M10 – Dokumentation (laufend)
+- [ ] README.md, requirements.txt, .env.example, ARCHITEKTUR.md, INSTALLATION.md, START.md, DATEIEN.md aktualisieren.
+
+## Reihenfolge & Aufwand (grob)
+
+| Schritt | Ergebnis für dich |
+|---|---|
+| M0 | JARVIS funktioniert wieder lokal, sicher, in Git |
+| M1 + M2 | Zentrale mit Datenbank, PC per Agent steuerbar |
+| M5 | JARVIS läuft auf dem Root-Server, PC verbunden |
+| M3 | „Hey JARVIS“ am PC/Laptop |
+| M4 | Gedächtnis voll verwaltbar |
+| M8 | JARVIS auf dem iPhone |
+| M6, M7, M9 | Projekte, Telefon, Smart Home |
+
+## Offene Fragen
+1. Root-Server: Betriebssystem (z. B. Ubuntu 24.04)? Anbieter? Eigene Domain?
+2. Welche Smart Plugs hast du (Marke/Modell)?
+3. iPhone: kostenlose Apple-ID (7-Tage-Neuinstallation) oder Entwicklerkonto?
+4. Welche Ordner auf dem PC darf JARVIS bearbeiten (z. B. Minecraft-Projekt)?

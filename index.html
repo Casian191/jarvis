@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>J.A.R.V.I.S.</title>
+<style>
+:root{--bg:#050f24;--p:rgba(10,36,78,.35);--ln:rgba(90,170,255,.35);--b:#3b9bff;--b2:#9fd0ff;--ink:#cfe6ff;--dim:#6f93bd}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(ellipse at 50% 50%,#0b2a5c 0%,var(--bg) 70%);color:var(--ink);font:13px/1.45 "Rajdhani","Segoe UI",system-ui,sans-serif;overflow:hidden;
+ padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+#hud{height:100%;display:grid;grid-template-columns:minmax(170px,1fr) minmax(280px,1.7fr) minmax(170px,1fr);grid-template-rows:auto 1fr auto auto;gap:10px 14px;padding:12px 16px}
+#top{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ln);padding-bottom:6px}
+#top b{font-size:17px;letter-spacing:.2em;font-weight:600;color:var(--b2)}
+#top span{color:var(--dim);margin-left:12px}
+#clock{font-variant-numeric:tabular-nums;font-size:16px;color:var(--b2);letter-spacing:.1em;margin-left:0!important}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+.panel{border:1px solid var(--ln);background:var(--p);padding:9px 11px;position:relative}
+.panel:before,.panel:after{content:"";position:absolute;width:8px;height:8px;border:1px solid var(--b)}
+.panel:before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.panel:after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.panel h2{font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--b2);margin-bottom:8px;display:flex;justify-content:space-between}
+.panel h2 em{font-style:normal;color:var(--dim);font-weight:400;letter-spacing:.04em}
+.m{margin-bottom:8px}
+.m div{display:flex;justify-content:space-between;color:var(--dim)}
+.m div b{color:var(--ink);font-weight:500}
+.bar{height:3px;background:rgba(90,170,255,.15);margin-top:3px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--b),var(--b2));transition:width .8s}
+.row{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(90,170,255,.1);color:var(--dim)}
+.row b{color:var(--ink);font-weight:500}
+#core{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+#orb{width:min(100%,60vh);aspect-ratio:1;max-height:100%}
+#name{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:clamp(20px,3.2vw,34px);letter-spacing:.5em;text-indent:.5em;color:#fff;text-shadow:0 0 18px var(--b);pointer-events:none}
+#say{position:absolute;left:8%;right:8%;bottom:2%;text-align:center;max-height:5.2em;overflow-y:auto;color:var(--b2);scrollbar-width:thin}
+#say small{display:block;color:var(--dim);letter-spacing:.2em;margin-bottom:2px}
+#graph{width:100%;height:120px;display:block}
+.big{display:flex;gap:18px;align-items:baseline;justify-content:space-between}
+.big b{font-size:30px;font-weight:300;color:var(--b2);font-variant-numeric:tabular-nums}
+.big span{color:var(--dim);font-size:12px}
+#stats{grid-column:1/-1;display:flex;gap:28px;justify-content:center;border-top:1px solid var(--ln);padding-top:6px}
+#stats div{text-align:center}
+#stats b{display:block;font-size:26px;font-weight:300;color:var(--b2);line-height:1.1;font-variant-numeric:tabular-nums}
+#stats span{color:var(--dim);font-size:12px}
+#bottom{grid-column:1/-1;display:flex;gap:8px;max-width:640px;width:100%;justify-self:center}
+#cmd{flex:1;background:rgba(5,15,36,.8);border:1px solid var(--ln);color:var(--ink);font:inherit;font-size:15px;padding:9px 12px;outline:none}
+#cmd:focus-visible,button:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+button{background:rgba(59,155,255,.1);border:1px solid var(--ln);color:var(--b2);font:inherit;padding:0 14px;min-height:42px;cursor:pointer}
+button:hover{background:rgba(59,155,255,.25)}
+dialog{margin:auto;background:#07173a;color:var(--ink);border:1px solid var(--b);padding:18px;width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog label{display:block;margin:10px 0 4px;color:var(--dim)}
+dialog input{width:100%;background:#040c1e;border:1px solid var(--ln);color:var(--ink);padding:9px;font:inherit}
+dialog .a{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+@media (max-width:820px){
+ body{overflow:auto}
+ #hud{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,55vh) auto auto auto auto}
+ #stats{gap:16px;flex-wrap:wrap}
+}
+select{background:#07173a;color:var(--ink);border:1px solid var(--ln);padding:7px}#sourceInfo{color:var(--dim);margin:5px 0}.col{overflow:auto}#taskList{max-height:150px;overflow:auto;white-space:pre-wrap}#voiceStatus{display:block}#shortcuts a{color:var(--b2)}@media(max-width:820px){#core{grid-row:2}}
+
+body{background:radial-gradient(ellipse at 50% 35%,#102a4d 0%,#050b16 65%);font-size:14px;overflow:auto}#hud{min-height:100svh;height:auto;max-width:1600px;margin:auto;grid-template-columns:minmax(240px,1fr) minmax(320px,1.6fr) minmax(270px,1fr);gap:20px;padding:24px}#top{padding-bottom:20px;gap:12px;flex-wrap:wrap}.panel{border-color:#244561;background:linear-gradient(135deg,#10253ac9,#091626db);border-radius:16px;padding:20px}.panel:before,.panel:after{display:none}.panel h2{font-size:12px;margin-bottom:16px}.col{overflow:visible}#core{min-height:490px}#orb{width:100%;max-height:540px}#say{bottom:5%;max-height:7em;font-size:16px}#bottom{max-width:none;flex-wrap:wrap;justify-content:center;gap:12px;padding:10px 0 18px}button{border-radius:10px;padding:10px 16px;min-height:46px}button:disabled{opacity:.45;cursor:default}#talk{background:#58c6ff;color:#051222;font-weight:650;border:0}#stop{border-color:#b75866;color:#ff9ba9}#stats{padding:20px 0;gap:50px}.badge{display:inline-block;background:#213144;border:1px solid #334b64;padding:5px 10px;border-radius:999px;font-size:11px;letter-spacing:.02em;color:#a5bdd2}.badge.online{background:#103c35;border-color:#235c4e;color:#80dfb5}.deviceRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #20384f}.jobCard,.memoryRow{padding:12px;margin:10px 0;border-radius:10px;background:#06101b99;border:1px solid #203b51}.jobCard p,.memoryRow p{overflow-wrap:anywhere}.jobCard small{display:block;color:var(--dim);margin:8px 0}.jobCard button{font-size:12px;min-height:34px;padding:6px 12px}#taskList,#callbackList{max-height:260px;overflow:auto}#notice{grid-column:1/-1;padding:12px 18px;border:1px solid #47769a;border-radius:10px;background:#12283e}select,input{border-radius:8px;font:inherit}#callbackForm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}#callbackForm select{flex:1}dialog{border-radius:20px;padding:28px;max-height:90vh;overflow:auto;box-shadow:0 20px 80px #000a}dialog h2{font-size:24px;margin-bottom:14px}dialog .a{flex-wrap:wrap}#callDialog{text-align:center}#callDialog h2{font-size:32px;letter-spacing:.2em}#incomingReason{margin:18px 0;overflow-wrap:anywhere}#acceptCall{background:#287e59;color:white}#declineCall{background:#883e4e;color:white}#privacyNote{grid-column:1/-1;text-align:center;font-size:12px;color:#809ab4;max-width:800px;justify-self:center}#memoryList{max-height:250px;overflow:auto}.hint{color:#829fbb;font-size:12px;margin:10px 0}
+@media(max-width:1000px){#hud{grid-template-columns:1fr 1fr}#core{grid-column:1/-1;grid-row:2;min-height:430px}#stats{gap:24px}}@media(max-width:620px){#hud{display:flex;flex-direction:column;padding:14px;gap:14px}#core{order:1;min-height:350px}#top{order:0}#bottom{order:2}#stats{order:3;flex-wrap:wrap}.col{order:4}#privacyNote{order:6}#notice{order:3}#orb{max-width:420px}#say{bottom:0}#callbackForm button{width:100%}}
+.row b{max-width:65%;text-align:right;overflow-wrap:anywhere}#cpuName{font-size:12px}#sensorDetails{white-space:pre-wrap}
+
+/* Warm instrument panel inspired by the supplied video. */
+:root{--bg:#08090c;--p:#131519;--ln:#78452c;--b:#ff743d;--b2:#ffb086;--ink:#f4e6df;--dim:#b4a29a}
+body{background:radial-gradient(ellipse at 50% 35%,#342018 0%,#090b0e 68%)}
+#hud{max-width:1800px;gap:14px;padding:20px}
+#top{border-color:#77402c}#top b{color:#ff8954}
+.panel{border:1px solid #624332;border-radius:3px;background:linear-gradient(135deg,#1d1b1af2,#101216f2);box-shadow:inset 0 1px #ff995520;padding:16px}
+.panel:before,.panel:after{display:block;border-color:#ff8249;width:14px;height:14px}
+.panel h2{color:#ff9864;letter-spacing:.17em;border-bottom:1px solid #624332;padding-bottom:10px}
+.bar{height:5px;background:#ff7a3420}.row{border-color:#594032}
+button{border-radius:3px;background:#ff7b3312;border-color:#805138;color:#ffc09e}button:hover{background:#ff7b3330}
+#talk{background:#ff8549;color:#201109;box-shadow:0 0 24px #ff742c25}
+#name{font-weight:300;text-shadow:0 0 22px #ff7337;letter-spacing:.4em}
+#stats{border-color:#624332}.badge{background:#28211e;border-color:#75523d;color:#eac4ae}
+.badge.online{background:#15372b;border-color:#356c51;color:#a0e5bb}
+.deviceRow{border-color:#51382a}.jobCard,.memoryRow{border-radius:3px;background:#161719;border-color:#5c402f}
+dialog,select,dialog input{background:#17191c;border-color:#805138}
+#notice{background:#322319;border-color:#be7547;border-radius:3px}.hint,#privacyNote{color:#b5a298}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+
+/* Compact desktop workspace */
+@media(min-width:700px){
+html,body{height:100%;overflow:hidden}
+#hud{height:100dvh;min-height:0;max-width:none;padding:12px;gap:10px;grid-template-columns:240px minmax(220px,1fr) 220px;grid-template-rows:44px minmax(0,1fr) 45px 48px}
+#top{padding:0;flex-wrap:nowrap}.col{min-height:0;overflow:hidden;gap:8px}.panel{padding:10px}.panel h2{margin-bottom:8px;padding-bottom:6px;font-size:10px}.row{font-size:12px}.hint{font-size:11px;margin:5px 0}
+#core{min-height:0;grid-column:2;grid-row:2}#orb{height:100%;max-height:none}#say{bottom:3%;font-size:13px}#stats{padding:0;gap:28px}#stats b{font-size:22px}#bottom{padding:0;gap:8px}button{min-height:32px;padding:7px 10px;font-size:12px}.badge{font-size:10px;padding:3px 7px}.deviceRow{padding:6px 0}#privacyNote,.col .hint:not(#groqBadge):not(#aiModel){display:none}#graph{height:70px}#taskList{max-height:160px;overflow:auto}
+}
+body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core){display:none}body.visual-only #core{height:100dvh;width:100vw}body.visual-only #say{bottom:8%}
+</style>
+</head>
+<body>
+<main id="hud">
+ <header id="top"><div><b>J.A.R.V.I.S.</b><span>Persönlicher Sprachassistent</span><span id="connectionBadge" class="badge">Nicht verbunden</span></div><div><span id="clock">--:--:--</span></div></header>
+
+ <div id="notice" role="status" hidden></div>
+ <aside class="col">
+  <section class="panel">
+   <h2>SYSTEMTELEMETRIE <em id="sim">keine Messung</em></h2><select id="teleDevice"><option value="server">Server</option><option value="pc">PC</option><option value="iphone">iPhone 14</option></select><p id="sourceInfo"></p><div class="row"><span>Prozessor</span><b id="cpuName">Nicht verfügbar</b></div><div class="row"><span>Kerne / Threads</span><b id="cpuCores">–</b></div><div class="row"><span>Gemeldeter Takt</span><b id="cpuClock">–</b></div><div class="row"><span>RAM gesamt / belegt</span><b id="ramDetails">–</b></div><div class="row"><span>Laufwerk frei / gesamt</span><b id="diskDetails">–</b></div><div class="row"><span>Grafik</span><b id="gpuDetails">–</b></div><div class="row"><span>Betriebssystem</span><b id="osDetails">–</b></div><div id="sensorDetails" class="hint"></div>
+   <div class="m"><div>Prozessor <b id="v-cpu">–</b></div><div class="bar"><i id="b-cpu"></i></div></div>
+   <div class="m"><div>Speicher <b id="v-ram">–</b></div><div class="bar"><i id="b-ram"></i></div></div>
+   <div class="m"><div>Temperatur <b id="v-tmp">–</b></div><div class="bar"><i id="b-tmp"></i></div></div>
+   <div class="m"><div>Netzwerk <b id="v-net">–</b></div><div class="bar"><i id="b-net"></i></div></div>
+  </section>
+  <section class="panel">
+   <h2>VERBINDUNGEN</h2>
+   <div class="row"><span>Internet</span><b id="net">–</b></div>
+   <div class="row"><span>JARVIS-Server</span><b id="srv">unbekannt</b></div>
+   <div class="row"><span>Akku</span><b id="bat">n/v</b></div><p class="hint" id="groqBadge">KI-Anbieter noch nicht geprüft</p><label for="aiProvider">KI-Anbieter</label><select id="aiProvider"><option value="openai">OpenAI</option><option value="groq">Groq</option></select><button id="applyAI" type="button">Übernehmen</button><p id="aiModel" class="hint"></p><p class="hint">Zugriff unterwegs ist noch nicht eingerichtet. Lokal läuft JARVIS auf deinem PC.</p>
+  </section>
+  <section class="panel"><h2>DEINE GERÄTE</h2><div id="deviceCards">Verbindungen werden geprüft …</div></section>
+ </aside>
+
+ <section id="core" aria-label="JARVIS Kern">
+  <canvas id="orb" aria-hidden="true"></canvas>
+  <div id="name">JARVIS</div>
+  <div id="say" aria-live="polite"><small id="state">VERBINDE …</small><span id="callState" class="badge">Nicht im Gespräch</span><span id="voiceStatus" role="status">JARVIS startet …</span><div id="shortcuts"></div></div>
+ </section>
+
+ <aside class="col">
+  <section class="panel">
+   <h2>PROZESSORLAST</h2>
+   <canvas id="graph" aria-hidden="true"></canvas><p id="agentInfo">Agent: unbekannt</p>
+  </section>
+  <section class="panel"><h2>HINTERGRUNDAUFGABEN <button id="taskRefresh" type="button" aria-label="Aufgaben aktualisieren">↻</button></h2><div id="taskList">Noch nicht verbunden.</div><p class="hint">Sage: „Recherchiere in zehn Minuten Neuigkeiten über mein Projekt.“</p></section>
+ </aside>
+
+ <footer id="stats">
+  <div><b id="s-req">0</b><span>Anfragen</span></div>
+  <div><b id="s-lat">–</b><span>Antwortzeit (ms)</span></div>
+  <div><b id="s-up">00:00</b><span>Laufzeit</span></div>
+  <div><b id="s-cores">–</b><span>Kerne</span></div>
+ </footer>
+
+ <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button></div>
+<p id="privacyNote">Du sprichst, JARVIS antwortet. Audio zur Erkennung geht an den eingestellten KI-Anbieter; Conrad wird über Edge-TTS erzeugt. Bildschirmaufnahmen benötigen Freigabe. Linphone-Anrufe sind separat vom Dashboard.</p></main>
+
+<dialog id="dlg">
+ <form method="dialog" id="cfgform">
+  <h2 style="color:var(--b2);font-size:17px">Einstellungen</h2>
+  <p id="status">Nicht verbunden</p><label>Sprachgerät</label><select id="inputDevice"><option value="auto">Automatisch erkennen</option><option value="quest">Meta Quest 3S</option><option value="pc">PC</option><option value="iphone">iPhone</option><option value="android">Android-Handy</option></select><label>Ziel für Sprachaufträge</label><select id="device"><option value="pc">PC</option><option value="fire_tv">Fire TV</option><option value="quest">Meta Quest 3S</option><option value="iphone">iPhone-Kurzbefehl</option></select>
+  <button type="button" id="secondScreen">Kern auf zweitem Bildschirm öffnen</button><label for="key">Zugangscode · lokal automatisch</label>
+  <input id="key" type="password" placeholder="wird als Bearer-Token gesendet">
+  <div class="a"><button type="button" id="cancel">Abbrechen</button><button type="submit">Verbinden</button><button type="button" id="testvoice">Stimme testen</button><button type="button" id="newConversation">Neues Gespräch</button></div>
+ <details><summary>Gespeichertes Gedächtnis</summary><div id="memoryList"></div></details><p class="hint">Ein neues Gespräch löscht keine Erinnerungen.</p></form>
+</dialog>
+
+
+<script>
+const visualOnly=new URLSearchParams(location.search).has("core");if(visualOnly)document.body.classList.add("visual-only");
+
+const $=id=>document.getElementById(id);let session=crypto.randomUUID(),requestBusy=false,state='idle',reqs=0;const hist=Array(60).fill(null);
+async function api(path,body){const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.detail||'HTTP '+r.status);return data}
+function line(text){$('voiceStatus').textContent=text}
+async function refresh(){const d=await api('status');$('status').textContent=d.groq_configured?'Verbunden':'Groq-Key fehlt';await poll()}
+async function sendMessage(text,generation=null){requestBusy=true;state='think';const start=performance.now();try{const iphone=/iPhone|iPad/.test(navigator.userAgent);const inputDevice=$('inputDevice').value==='auto'?(/OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent)?'quest':iphone?'iphone':/Android/i.test(navigator.userAgent)?'android':'pc'):$('inputDevice').value;const d=await api('chat',{text,session,execution_device:$('device').value,input_device:inputDevice,output_device:inputDevice,spoken:true});reqs++;$('s-req').textContent=reqs;$('s-lat').textContent=Math.round(performance.now()-start);if(generation!==null&&(!conversation||generation!==voiceGeneration))return;$('shortcuts').replaceChildren();for(const a of d.actions||[]){if(a.tool==='iphone_shortcut_link'&&a.result.url?.startsWith('shortcuts://run-shortcut?')){const link=document.createElement('a');link.href=a.result.url;link.textContent='Kurzbefehl auf iPhone öffnen';$('shortcuts').append(link)}}waitingFinish=Boolean(d.waiting_for_finish);sleepingVoice=Boolean(d.sleeping);if(waitingFinish)voiceState('Ich höre weiter zu · sage fertig, wenn ich antworten soll');if(d.answer)await speakAnswer(d.answer);if(sleepingVoice)voiceState('Schlafmodus · wartet auf Aufwachen, JARVIS');await refreshTasks()}finally{requestBusy=false;state='idle'}}
+let readings={};
+function metric(id,value,suffix,percent=value){$('v-'+id).textContent=value==null?'nicht verfügbar':Number(value).toFixed(1)+' '+suffix;$('b-'+id).style.width=percent==null?'0%':Math.max(0,Math.min(100,percent))+'%'}
+function paint(){const d=readings[$('teleDevice').value]||{};const online=d.status==='online';metric('cpu',online?d.cpu_percent:null,'%');metric('ram',online?d.ram_percent:null,'%');metric('tmp',online?d.temperature_c:null,'°C');metric('net',online&&d.network_bytes_per_second!=null?d.network_bytes_per_second/1024:null,'KB/s',null);$('sim').textContent=online?'LIVE':'OFFLINE';$('bat').textContent=online&&d.battery_percent!=null?d.battery_percent+' %'+(d.charging?' lädt':''):'nicht verfügbar';$('sourceInfo').textContent=d.source==='same_host_as_server'?'PC und Server sind dasselbe Gerät':d.hostname||d.note||'Gerätemeldung';$('s-cores').textContent=online?(d.cores??'–'):'–';hist.push(online?(d.cpu_percent??null):null);hist.shift();if(typeof paintSystemDetails==='function')paintSystemDetails(d,online)}
+async function poll(){if(!$('key').value)return;try{const data=await api('telemetry');readings=data.devices;paint();$('srv').textContent='verbunden';$('agentInfo').textContent='Agent: '+data.agent;const sec=data.devices.server.uptime_seconds;$('s-up').textContent=Math.floor(sec/3600)+'h '+Math.floor(sec%3600/60)+'m'}catch(e){readings={};paint();$('srv').textContent='nicht erreichbar'}}
+$('teleDevice').onchange=()=>{hist.fill(null);paint()};setInterval(poll,5000);
+function clock(){$('clock').textContent=new Date().toLocaleTimeString('de-DE');$('net').textContent=navigator.onLine?'Browser online':'Browser offline'}clock();setInterval(clock,1000);
+async function refreshTasks(){try{const jobs=await api('tasks');$('taskList').replaceChildren();for(const job of jobs){const row=document.createElement('div');row.className='jobCard';const title=document.createElement('p');title.textContent=job.prompt;const status=document.createElement('small');status.textContent=({scheduled:'Geplant',running:'Läuft',completed:'Fertig',failed:'Fehlgeschlagen'})[job.status]||job.status;const result=document.createElement('p');result.textContent=job.result||'';const cancel=document.createElement('button');cancel.textContent='Entfernen';cancel.onclick=async()=>{try{await api('tasks/cancel',{task_id:job.id});refreshTasks()}catch(e){line(e.message)}};row.append(title,status,result,cancel);$('taskList').append(row)}if(!jobs.length)$('taskList').textContent='Keine Aufgaben. Plane eine Aufgabe per Sprache.'}catch(e){$('taskList').textContent=e.message}}
+$('taskRefresh').onclick=refreshTasks;
+$('cfg').onclick=()=>$('dlg').showModal();$('cancel').onclick=()=>$('dlg').close();$('cfgform').onsubmit=()=>{setTimeout(()=>startConversation(),0)};
+new MutationObserver(()=>{$('state').textContent=$('voiceStatus').textContent.includes('höre zu')?'HÖRT ZU':$('voiceStatus').textContent.includes('spricht')?'SPRICHT':requestBusy?'ARBEITET':'SPRACHMODUS'}).observe($('voiceStatus'),{childList:true,subtree:true});
+/* Canvas-Hilfe */
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=Math.max(1,r.width*d);c.height=Math.max(1,r.height*d);return[c.getContext('2d'),c.width,c.height,d]}
+const orb=$('orb'),graph=$('graph');
+const P=[];for(let i=0;i<420;i++){const y=1-2*(i+.5)/420,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let ang=0,pulse=0;
+
+function drawOrb(){
+ const[x,w,h]=fit(orb),cx=w/2,cy=h/2,R=Math.min(w,h)*.3*(1+pulse*.05);
+ x.clearRect(0,0,w,h);
+ const g=x.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.5);g.addColorStop(0,'rgba(255,92,42,.45)');g.addColorStop(.55,'rgba(210,50,25,.2)');g.addColorStop(1,'rgba(210,50,25,0)');
+ x.fillStyle=g;x.beginPath();x.arc(cx,cy,R*1.5,0,7);x.fill();
+ const ca=Math.cos(ang),sa=Math.sin(ang);
+ for(const p of P){const X=p[0]*ca+p[2]*sa,Z=-p[0]*sa+p[2]*ca,k=(Z+1)/2;
+  x.fillStyle='rgba(255,'+(85+k*100|0)+','+(45+k*70|0)+','+(.15+k*.7)+')';
+  x.fillRect(cx+X*R,cy+p[1]*R,1.2+k*1.6,1.2+k*1.6)}
+ x.lineWidth=Math.max(1,w/400);
+ [[1.25,.5,[2,10]],[1.45,.3,[40,14,6,14]],[1.7,.22,[1,8]]].forEach(([m,al,dash],i)=>{
+  x.save();x.translate(cx,cy);x.rotate(ang*(i%2?-1:1)*(1.2+i*.4));x.setLineDash(dash.map(v=>v*w/400));
+  x.strokeStyle='rgba(255,145,85,'+al+')';x.beginPath();x.arc(0,0,R*m,0,7);x.stroke();x.restore()});
+ x.setLineDash([]);x.strokeStyle='rgba(255,145,85,.35)';
+ [[-1,0],[1,0],[0,-1],[0,1]].forEach(([a,b])=>{x.beginPath();x.moveTo(cx+a*R*1.8,cy+b*R*1.8);x.lineTo(cx+a*R*2.1,cy+b*R*2.1);x.stroke()});
+}
+function drawGraph(){
+ const[x,w,h]=fit(graph);x.clearRect(0,0,w,h);
+ x.strokeStyle='rgba(255,145,85,.15)';for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,h*i/4);x.lineTo(w,h*i/4);x.stroke()}
+ x.strokeStyle='#ff9254';x.lineWidth=Math.max(1.5,w/260);x.beginPath();
+ hist.forEach((v,i)=>{if(v===null){return}const px=i/(hist.length-1)*w,py=h-(v/100)*h*.9-h*.05;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+}
+function frame(){
+ const speed=state==='think'?.03:.006;
+ ang+=still?0:speed;pulse=state==='think'?Math.sin(Date.now()/160):Math.sin(Date.now()/900)*.5;
+ drawOrb();drawGraph();requestAnimationFrame(frame)}
+frame();
+
+
+
+const syncChannel=new BroadcastChannel('jarvis-core');
+if(visualOnly){syncChannel.onmessage=e=>{state=e.data.state;$('voiceStatus').textContent=e.data.text;$('state').textContent=e.data.label;$('callState').textContent=e.data.call};}
+else setInterval(()=>syncChannel.postMessage({state,text:$('voiceStatus').textContent,label:$('state').textContent,call:$('callState').textContent}),250);
+$('secondScreen').onclick=()=>window.open('/?core=1','jarvis-core','popup,width=900,height=650');
+</script><script src="/voice.js"></script><script src="/dashboard.js"></script></body></html>

@@ -1,0 +1,93 @@
+let waitingFinish=false;
+function finishOnPhone(){const selected=$('inputDevice').value;if(selected!=='auto')return ['iphone','android'].includes(selected);return /iPhone|iPad|Android/i.test(navigator.userAgent)&&!/OculusBrowser|Quest|Mobile VR/i.test(navigator.userAgent)}
+let sleepingVoice=false;
+let conversation=false, voiceGeneration=0, micStream=null, audioContext=null, recorder=null, meter=null;
+const voiceState=text=>$('voiceStatus').textContent=text;
+let speechAudio=null,speechAbort=null,speechFinish=null;
+async function speakAnswer(text){
+  voiceState('Conrad bereitet die Antwort vor …');
+  const controller=new AbortController();speechAbort=controller;
+  let url=null;
+  try{
+    const response=await fetch('/api/speak',{method:'POST',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':'application/json'},body:JSON.stringify({text}),signal:controller.signal});
+    if(!response.ok){const error=await response.json();throw Error(error.detail||'Sprachausgabe fehlgeschlagen')}
+    const blob=await response.blob();if(controller.signal.aborted)return;
+    url=URL.createObjectURL(blob);const audio=new Audio(url);speechAudio=audio;voiceState('JARVIS spricht …');
+    await new Promise((resolve,reject)=>{speechFinish=resolve;audio.onended=resolve;audio.onerror=()=>reject(Error('Audio konnte nicht abgespielt werden.'));audio.play().catch(()=>reject(Error('Tonwiedergabe blockiert. Mit JARVIS sprechen erneut drücken.')))});
+  }catch(e){if(e.name!=='AbortError')throw e}
+  finally{if(url)URL.revokeObjectURL(url);if(speechAbort===controller){speechAudio=null;speechAbort=null;speechFinish=null}}
+}
+function releaseMicrophone(){
+  clearInterval(meter);meter=null;
+  if(recorder&&recorder.state!=='inactive')recorder.stop();recorder=null;
+  if(micStream)micStream.getTracks().forEach(t=>t.stop());micStream=null;
+  if(audioContext)audioContext.close().catch(()=>{});audioContext=null;
+}
+function stopConversation(){
+  conversation=false;voiceGeneration++;releaseMicrophone();
+  if(speechAbort)speechAbort.abort();if(speechAudio)speechAudio.pause();if(speechFinish)speechFinish();
+  $('talk').disabled=false;$('stop').disabled=true;voiceState('Sprachmodus aus');
+}
+async function startConversation(){
+  if(conversation)return;
+  if(requestBusy)return voiceState('Bitte warten, bis die aktuelle Antwort fertig ist.');
+  try{
+    if(!window.isSecureContext)throw Error('Für das Quest-Mikrofon diese Website über HTTPS öffnen. HTTP über die PC-IP reicht nicht.');
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Mikrofonaufnahme nicht verfügbar. Seite in Edge/Chrome unter localhost oder HTTPS öffnen.');
+    const status=await api('status');if(!status.ai_configured)throw Error('KI-API-Key fehlt. In .env eintragen und JARVIS neu starten.');
+    conversation=true;const generation=++voiceGeneration;$('talk').disabled=true;$('stop').disabled=false;
+    // Start TTS from the user's click to enable browser audio playback.
+    await speakAnswer('Bereit, Sir.');
+    while(conversation&&generation===voiceGeneration){
+      const blob=await recordTurn(generation);
+      if(!conversation||generation!==voiceGeneration)break;
+      if(!blob)continue;
+      if(!sleepingVoice)voiceState('Ich verstehe deine Worte …');
+      const response=await fetch('/api/transcribe',{method:'POST',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':blob.type},body:blob});
+      const data=await response.json();if(!response.ok)throw Error(data.detail||'Spracherkennung fehlgeschlagen');
+      if(!conversation||generation!==voiceGeneration)break;
+      const text=(data.text||'').trim();if(!text)continue;
+      if(/^(stopp|stop|gespräch beenden|stoppe das gespräch)[.!]?$/i.test(text)){stopConversation();break}
+      if(!sleepingVoice)voiceState('JARVIS denkt …');await sendMessage(text,generation);
+    }
+  }catch(e){stopConversation();voiceState(e.name==='NotAllowedError'?'Mikrofon blockiert. Mikrofonzugriff in den Browserberechtigungen erlauben.':e.message);line('Sprache: '+$('voiceStatus').textContent)}
+}
+async function recordTurn(generation){
+  voiceState(sleepingVoice?'Schlafmodus · Mikrofon wartet auf Aufwachen, JARVIS':waitingFinish?'Ich höre weiter zu · zum Antworten fertig sagen':finishOnPhone()?'Ich höre zu · zum Antworten fertig sagen.':'Ich höre zu … Sprich jetzt.');
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  if(!conversation||generation!==voiceGeneration){stream.getTracks().forEach(t=>t.stop());return null}
+  micStream=stream;
+  const Context=window.AudioContext||window.webkitAudioContext;
+  audioContext=new Context();await audioContext.resume();
+  const source=audioContext.createMediaStreamSource(stream), analyser=audioContext.createAnalyser();analyser.fftSize=1024;source.connect(analyser);
+  const samples=new Float32Array(analyser.fftSize);
+  const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)throw Error('Browser bietet kein unterstütztes Audioformat an. Bitte Edge oder Chrome verwenden.');
+  const current=new MediaRecorder(stream,{mimeType:mime});recorder=current;
+  return new Promise((resolve,reject)=>{
+    let parts=[],heard=false,voiced=0,lastSound=Date.now(),began=Date.now();
+    current.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+    current.onerror=()=>{releaseMicrophone();reject(Error('Mikrofonaufnahme fehlgeschlagen.'))};
+    current.onstop=()=>{const blob=heard?new Blob(parts,{type:mime}):null;releaseMicrophone();resolve(blob)};
+    current.start();
+    meter=setInterval(()=>{
+      analyser.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;
+      const sound=Math.sqrt(sum/samples.length)>0.018,now=Date.now();
+      if(sound){voiced+=100;lastSound=now;if(voiced>=300)heard=true}
+      if(!conversation||generation!==voiceGeneration||(heard&&now-lastSound>1400)||now-began>30000){clearInterval(meter);meter=null;if(current.state!=='inactive')current.stop()}
+    },100);
+  });
+}
+$('talk').onclick=startConversation;$('stop').onclick=stopConversation;
+
+$('testvoice').onclick=async()=>{stopConversation();try{await speakAnswer('Hallo, ich bin JARVIS. Stimmtest für Sir.');voiceState('Stimmtest beendet.')}catch(e){voiceState(e.message)}};
+window.addEventListener('pagehide',stopConversation);
+async function autoStartJarvis(){
+  voiceState('JARVIS verbindet sich …');
+  try{
+    const response=await fetch('/api/local-session',{cache:'no-store'});
+    if(response.ok){const data=await response.json();$('key').value=data.token;await refresh();if(!visualOnly)await startConversation()}
+    else voiceState('Zugangscode eingeben und Sprachgespräch starten.');
+  }catch(e){voiceState('Automatischer Start fehlgeschlagen. Sprachgespräch starten drücken.');}
+}
+autoStartJarvis();
