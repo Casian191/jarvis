@@ -192,7 +192,10 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
 <script>
 const visualOnly=new URLSearchParams(location.search).has("core");if(visualOnly)document.body.classList.add("visual-only");
 
-const $=id=>document.getElementById(id);let session=crypto.randomUUID(),requestBusy=false,state='idle',reqs=0;const hist=Array(60).fill(null);
+const $=id=>document.getElementById(id);
+// crypto.randomUUID gibt es nur über HTTPS/localhost – über http://IP:Port braucht es einen Ersatz.
+const newId=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+let session=newId(),requestBusy=false,state='idle',reqs=0;const hist=Array(60).fill(null);
 async function api(path,body){const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.detail||'HTTP '+r.status);return data}
 function line(text){$('voiceStatus').textContent=text}
 async function refresh(){const d=await api('status');$('status').textContent=d.groq_configured?'Verbunden':'Groq-Key fehlt';await poll()}

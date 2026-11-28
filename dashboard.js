@@ -9,7 +9,7 @@ async function refreshOverview(){
  }catch(e){$('connectionBadge').textContent='Nicht verbunden';$('connectionBadge').className='badge'}
 }
 function showNotice(text){$('notice').textContent=text;$('notice').hidden=false;}
-$('newConversation').onclick=()=>{stopConversation();session=crypto.randomUUID();sleepingVoice=false;$('shortcuts').replaceChildren();startConversation()};
+$('newConversation').onclick=()=>{stopConversation();session=newId();sleepingVoice=false;$('shortcuts').replaceChildren();startConversation()};
 $('sleepControl').onclick=async()=>{if(requestBusy)return;try{await sendMessage(sleepingVoice?'Aufwachen Jarvis':'Jarvis geh schlafen')}catch(e){showNotice(e.message)}};
 setInterval(()=>{$('sleepControl').textContent=sleepingVoice?'JARVIS wecken':'Schlafmodus';$('callState').textContent=conversation?(sleepingVoice?'Wartet auf Weckbefehl':'Sprachverbindung aktiv'):'Nicht im Gespräch';$('callState').className='badge '+(conversation?'online':'')},500);
 setInterval(()=>{if(!document.hidden){refreshOverview();refreshTasks()}},2500);
