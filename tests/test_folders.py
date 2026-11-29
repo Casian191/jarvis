@@ -50,6 +50,12 @@ class FolderToolTests(unittest.TestCase):
         result = main.execute('create_folder', {'path': str(self.root / 'Neu')}, 'Ordner erstellen')
         self.assertEqual(result['status'], 'created')
 
+    def test_credential_files_are_blocked(self):
+        for name in ('Migration.json', 'credentials.json', 'id_ed25519'):
+            (self.root / name).write_text('geheim', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                pc_tools.read_file(str(self.root / name))
+
     def test_tools_run_on_pc_agent(self):
         self.assertIn('create_folder', main.remote_pc.PC_TOOLS)
         self.assertIn('move_path', main.remote_pc.PC_TOOLS)

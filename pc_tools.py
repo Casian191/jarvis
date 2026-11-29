@@ -13,6 +13,9 @@ import uuid
 
 WORKSPACE = Path(__file__).resolve().parent / 'workspace'
 BLOCKED_SUFFIXES = {'.env', '.key', '.pem', '.pfx', '.p12', '.kdbx', '.sqlite', '.db'}
+# Dateien mit Zugangsdaten (z. B. alte Migration.json mit Klartext-Passwörtern) sind immer gesperrt.
+BLOCKED_NAMES = {'migration.json', 'credentials.json', 'secrets.json', 'agent.json', 'voice.json', 'phone.json',
+                 'id_rsa', 'id_ecdsa', 'id_ed25519', 'known_hosts', 'authorized_keys'}
 
 
 def allowed_roots():
@@ -45,6 +48,8 @@ def safe_path(path):
             raise ValueError('Dateizugriff ist auf freigegebene Ordner begrenzt.')
     if any(part.startswith('.') for part in result.relative_to(base).parts):
         raise ValueError('Versteckte Konfigurationsdateien sind nicht freigegeben.')
+    if result.name.casefold() in BLOCKED_NAMES or result.name.casefold().startswith('.env'):
+        raise ValueError('Zugangsdaten-Dateien sind gesperrt.')
     if result.suffix.casefold() in BLOCKED_SUFFIXES:
         raise ValueError('Schlüssel-, Passwort- und Datenbankdateien sind gesperrt.')
     return result
