@@ -1512,9 +1512,12 @@ def start():
         native_voice.run(sys.modules[__name__])
         raise SystemExit(0)
     port = int(os.environ.get('JARVIS_PORT', '8000'))
-    print(f'JARVIS: http://127.0.0.1:{port}')
-    print('Lokaler Zugangscode (im Webchat eingeben): ' + TOKEN)
     host = os.environ.get('JARVIS_HOST', '127.0.0.1')
+    print(f'JARVIS: http://127.0.0.1:{port}')
+    if os.environ.get('JARVIS_TOKEN'):
+        print('Zugangscode: steht in .env (JARVIS_TOKEN) – wird aus Sicherheitsgründen nicht ins Protokoll geschrieben.')
+    elif host == '127.0.0.1':
+        print('Lokaler Zugangscode (im Webchat eingeben): ' + TOKEN)
     cert, keyfile = os.environ.get('JARVIS_SSL_CERT'), os.environ.get('JARVIS_SSL_KEY')
     if host != '127.0.0.1' and not (cert and keyfile):
         raise SystemExit('Für Netzwerkzugriff JARVIS_SSL_CERT und JARVIS_SSL_KEY setzen (HTTPS).')

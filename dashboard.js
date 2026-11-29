@@ -39,3 +39,12 @@ $('applyAI').onclick=async()=>{
  catch(e){showNotice(e.message)}finally{$('applyAI').disabled=false}
 };
 setInterval(()=>{if(!document.hidden)refreshAI()},5000);refreshAI();
+
+// Schreiben statt sprechen: Textnachricht an JARVIS
+$('chatForm').addEventListener('submit',async e=>{
+ e.preventDefault();const text=$('chatInput').value.trim();if(!text||requestBusy)return;
+ if(!$('key').value){showNotice('Bitte zuerst unter Einstellungen anmelden (Zugangscode oder Passwort).');return}
+ $('chatInput').value='';$('answerText').textContent='';voiceState('JARVIS denkt …');
+ try{await sendMessage(text)}catch(err){voiceState(err.message);$('answerText').textContent='Fehler: '+err.message}
+ finally{if(!conversation)voiceState('Bereit, Sir.')}
+});
