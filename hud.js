@@ -157,6 +157,13 @@ $('cancel').onclick=()=>$('dlg').close();
 $('stopAll').onclick=async()=>{try{if(audio)audio.pause();if(recorder)recorder.stop();const r=await api('stop',{});$('cfgNote').textContent='Alles gestoppt, Sir.'+(r.agent_jobs?' '+r.agent_jobs+' PC-Aufträge abgebrochen.':'')}catch(e){$('cfgNote').textContent=e.message}};
 $('cfgform').addEventListener('submit',async e=>{
  e.preventDefault();store.set('jarvis-hud-voice',$('voiceOut').checked?'1':'0');
+ const password=$('hudPassword').value;
+ if(password){
+  try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,device:device()})});
+   const d=await r.json();if(!r.ok)throw Error(d.detail||'Anmeldung fehlgeschlagen');
+   key=d.token;$('hudPassword').value='';store.set('jarvis-access',key);$('dlg').close();poll();loadMoods();return;
+  }catch(err){$('cfgNote').textContent=err.message;return}
+ }
  const code=$('pair').value.trim();
  if(code){
   try{const r=await fetch('/api/devices/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});

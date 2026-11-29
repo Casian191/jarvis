@@ -38,6 +38,7 @@ import phone_status
 import ai_provider
 import mail_tools
 import emotions
+from personality import PERSONALITY
 from speech_turns import SpeechTurns
 from background_tasks import TaskStore
 
@@ -405,6 +406,20 @@ def sleep_timeout():
         return max(5, min(3600, int(os.environ.get('JARVIS_SLEEP_TIMEOUT', '45'))))
     except ValueError:
         return 45
+
+
+WEEKDAYS = ('Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag')
+
+
+def local_time_hint():
+    """Uhrzeit bei Sir (Österreich), damit JARVIS z. B. späte Stunden bemerken kann."""
+    try:
+        from zoneinfo import ZoneInfo
+        from datetime import datetime
+        now = datetime.now(ZoneInfo(os.environ.get('JARVIS_TIMEZONE', 'Europe/Vienna')))
+        return f' Aktuell bei Sir: {WEEKDAYS[now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M} Uhr.'
+    except Exception:
+        return ''
 
 
 USE = ('owner', 'device')
@@ -987,6 +1002,47 @@ async def revoke_device(body: DeviceId, request: Request):
     return {'revoked': body.device_id}
 
 
+# --- Passwort-Anmeldung -----------------------------------------------
+login_guard = access.LoginGuard()
+
+
+class LoginRequest(Model):
+    password: str = Field(min_length=1, max_length=200)
+    device: str = Field(default='Browser', max_length=60)
+
+
+def client_address(request):
+    forwarded = request.headers.get('x-forwarded-for', '').split(',')[0].strip()
+    return forwarded or (request.client.host if request.client else 'unbekannt')
+
+
+@app.get('/api/login')
+async def login_available():
+    stored = await asyncio.to_thread(db.setting_get, 'owner_password')
+    return {'password_login': bool(stored)}
+
+
+@app.post('/api/login')
+async def login(body: LoginRequest, request: Request):
+    """Anmeldung mit Sirs Passwort. Erfolgreich → eigener Gerätezugang (Rolle owner) für diesen Browser."""
+    address = client_address(request)
+    if login_guard.blocked(address):
+        raise HTTPException(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten, Sir.')
+    stored = await asyncio.to_thread(db.setting_get, 'owner_password')
+    if not stored:
+        raise HTTPException(400, 'Es ist noch kein Passwort festgelegt. Auf dem Server: tools/set_password.py')
+    if not await asyncio.to_thread(access.check_password, body.password, stored):
+        login_guard.fail(address)
+        log_action('login', 'browser', 'login_failed', {'address': address}, {'error': 'falsches Passwort'})
+        await asyncio.sleep(1)
+        raise HTTPException(401, 'Passwort falsch.')
+    login_guard.reset(address)
+    name = (body.device.strip() or 'Browser') + ' · Anmeldung ' + time.strftime('%d.%m.%Y')
+    result = await asyncio.to_thread(access.create_login, db, name)
+    log_action('login', 'browser', 'login_ok', {'address': address}, {'device_id': result['device_id']})
+    return JSONResponse({'token': result['token'], 'device_id': result['device_id']}, headers={'Cache-Control': 'no-store'})
+
+
 # --- Not-Aus „Stopp JARVIS“ -------------------------------------------
 stop_generation = 0
 shutdown_planned = False
@@ -1130,9 +1186,7 @@ async def handle_chat(body):
         if not key:
             raise HTTPException(503, 'Bitte '+ai['key_var']+' in .env eintragen und JARVIS neu starten.')
         history = load_history(body.session)
-        prompt = ('Du bist JARVIS, ein ruhiger persönlicher PC-Assistent mit sparsamem trockenem Humor. Antworte auf Deutsch in 1 bis 3 kurzen gesprochenen Sätzen, ohne Markdown oder Codeblöcke. '
-                  'Dein Stil ist souverän, höflich und technisch präzise, mit subtiler Ironie. Sprich den Nutzer in jeder Antwort mit Sir an. Du bist ein KI-Assistent, keine Filmfigur. '
-                  'Adressiere den Nutzer ausschließlich als Sir. Verwende weder du/dich/dir/dein noch Sie/Ihnen/Ihr als Anrede. Formuliere natürlich ohne persönliche Anredepronomen, etwa Erledigt, Sir oder Für Sir vorbereitet. Bleibe respektvoll, sachlich und hilfsbereit; keine herablassenden oder belehrenden Bemerkungen. '
+        prompt = (PERSONALITY +
                   'Bei Fragen nach PC, Server, Prozessor, RAM oder Temperaturen device_info/get_system_info verwenden. Wenn Sir alle Informationen verlangt, ausführlich und vollständig antworten statt der sonstigen Begrenzung auf drei Sätze. Prozessorname, physische Kerne und Threads unterscheiden, reale Messwerte mit Einheiten nennen, fehlende Temperaturen ausdrücklich als nicht verfügbar benennen. '
                   'Klinge kompetent durch konkrete, belegte Aussagen, nicht durch große Worte. Keine Floskeln, keine unnötigen Erklärungen oder wiederholten Rückfragen. '
                   'Klare Nutzerbefehle zum Öffnen von Programmen, Webseiten, zur Fenstersteuerung und Mediensteuerung sind bereits die Erlaubnis: führe sie direkt mit den Tools aus, ohne weitere Zustimmung zu verlangen. '
@@ -1153,8 +1207,7 @@ async def handle_chat(body):
                   '. Geräte: ' + json.dumps(await asyncio.to_thread(devices.list_devices), ensure_ascii=False) + '. Gedächtnis: '
                   + json.dumps(memory.search(), ensure_ascii=False))
         if ai['provider'] == 'groq':
-            prompt = ('Du bist JARVIS. Antworte auf Deutsch, höflich, souverän, mit trockenem Humor. '
-                      'Nenne den Nutzer ausschließlich Sir, ohne du/Sie-Anrede. Normalerweise 1–3 gesprochene Sätze; für Programmierung und vollständige Systeminfos ausführlicher. '
+            prompt = (PERSONALITY + 'Für Programmierung und vollständige Systeminfos ausführlicher antworten. '
                       'Führe klare Befehle mit angebotenen Tools direkt aus. Plane mehrere Schritte, prüfe Ergebnisse, erfinde keine Erfolge oder Messwerte. '
                       'Systeminfos und E-Mails nur per Tool abrufen. Programme auf dem passenden Gerät öffnen. '
                       'Keine beliebigen Shellbefehle oder generierten Code ausführen. Bildschirm nur nach Freigabe analysieren; keine Koordinaten erfinden. '
@@ -1173,6 +1226,7 @@ async def handle_chat(body):
                 remaining -= size
             history = recent
         moods = emotions.load(db)
+        prompt += local_time_hint()
         if not background_mode.get():
             prompt += emotions.prompt_hint(moods)
         messages = [{'role': 'system', 'content': prompt}, *history, {'role': 'user', 'content': body.text}]
@@ -1194,7 +1248,7 @@ async def handle_chat(body):
                     messages.append({k: message[k] for k in ('role', 'content', 'tool_calls') if k in message})
                     if not calls:
                         answer, mood = emotions.extract(message.get('content') or 'Keine Antwort erhalten, Sir.', moods)
-                        answer = answer or 'Erledigt, Sir.'
+                        answer = re.sub(r'\*\*|__|^#+\s*', '', answer or '', flags=re.M).strip() or 'Erledigt, Sir.'
                         if not re.search(r'\bsir\b', answer, re.I):
                             answer = 'Sir, ' + answer
                         remember_turn(body.session, body.text, answer, body.input_device)

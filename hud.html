@@ -116,7 +116,9 @@ dialog .a{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 <dialog id="dlg">
  <form method="dialog" id="cfgform">
   <h2 style="color:var(--b2);font-size:17px">Einstellungen</h2>
-  <label for="key">Zugangscode oder Gerätezugang</label>
+  <label for="hudPassword">Passwort</label>
+  <input id="hudPassword" type="password" autocomplete="current-password" placeholder="dein JARVIS-Passwort">
+  <label for="key">Oder Zugangscode</label>
   <input id="key" type="password" placeholder="am PC automatisch">
   <label for="pair">Oder dieses Gerät mit einem Kopplungscode verbinden</label>
   <input id="pair" maxlength="20" autocomplete="off" placeholder="Code aus dem Dashboard">

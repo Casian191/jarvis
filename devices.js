@@ -40,3 +40,19 @@ $('emergencyStop').onclick=async()=>{
 };
 try{if(!$('key').value)$('key').value=localStorage.getItem('jarvis-access')||''}catch(e){}
 $('pairSection').addEventListener('toggle',()=>{if($('pairSection').open)refreshDevices()});
+
+// Anmeldung mit Sirs Passwort: der Server gibt einen eigenen Gerätezugang zurück, der im Browser bleibt.
+async function passwordLogin(){
+ const password=$('loginPassword').value;if(!password)return;
+ $('loginNote').textContent='Prüfe …';
+ try{
+  const name=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':/Android/i.test(navigator.userAgent)?'Android':/Quest/i.test(navigator.userAgent)?'Quest':'Browser';
+  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,device:name})});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||'Anmeldung fehlgeschlagen');
+  $('key').value=d.token;try{localStorage.setItem('jarvis-access',d.token);sessionStorage.setItem('jarvis-access',d.token)}catch(e){}
+  $('loginPassword').value='';$('loginNote').textContent='Angemeldet, Sir. Dieses Gerät bleibt angemeldet.';refreshOverview();
+  if(typeof loadEmotions==='function')loadEmotions();
+ }catch(e){$('loginNote').textContent=e.message}
+}
+$('loginButton').onclick=passwordLogin;
+$('loginPassword').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();passwordLogin()}});
