@@ -27,12 +27,13 @@ map \$http_upgrade \$jarvis_connection {
     ''      close;
 }
 
-# Hauptseite: http://${PUBLIC_IP}:${PUBLIC_PORT}
+# http://${PUBLIC_IP}:${PUBLIC_PORT} → sicher weiterleiten auf https://${DOMAIN}
+# (für eine nackte IP gibt es kein vertrauenswürdiges Zertifikat, Browser zeigen sonst „Nicht sicher“)
 server {
     listen ${PUBLIC_PORT};
     listen [::]:${PUBLIC_PORT};
     server_name _;
-    include /etc/nginx/jarvis-proxy.conf;
+    return 301 https://${DOMAIN}\$request_uri;
 }
 
 # HTTPS-Adresse für Download-Links und iPhone: ${DOMAIN}
@@ -84,5 +85,5 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
 fi
 
 echo
-echo "JARVIS-Hauptseite: http://${PUBLIC_IP}:${PUBLIC_PORT}"
+echo "JARVIS:            https://${DOMAIN}   (http://${PUBLIC_IP}:${PUBLIC_PORT} leitet dorthin weiter)"
 echo "iPhone-App:        https://${DOMAIN}/download   (HTTPS, auch für Mikrofon am Handy)"

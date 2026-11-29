@@ -179,7 +179,7 @@ cat <<DONE
 
 ==============================================================
  JARVIS ist installiert.
- Hauptseite:    http://${PUBLIC_IP}:${PUBLIC_PORT}
+ JARVIS:        https://${DOMAIN}   (http://${PUBLIC_IP}:${PUBLIC_PORT} leitet weiter)
  iPhone-App:    https://${DOMAIN}/download
  Zugangscode:   ${NEW_TOKEN:-(unverändert, steht in ${DIR}/.env bei JARVIS_TOKEN)}
                 → auf dem Handy/PC einmal eingeben, dann Geräte koppeln.

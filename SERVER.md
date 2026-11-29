@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/Casian191/jarvis/main/deploy/instal
 ```
 
 Das Skript fragt nach deinem **Groq-API-Key** (unsichtbare Eingabe; Enter = später) und zeigt am Ende:
-- die **Adresse** (z. B. `https://194-15-36-70.sslip.io` – HTTPS funktioniert ohne eigene Domain),
+- die **Adresse** (z. B. `https://jarvis.194-15-36-70.sslip.io` – HTTPS funktioniert ohne eigene Domain),
 - den **Zugangscode** – gut aufheben.
 
 Danach unbedingt das Server-Passwort ändern (das alte stand im Chat):
@@ -33,7 +33,7 @@ passwd
 2. Einstellungen → **Geräte koppeln** → Typ **Windows-PC (Agent)** → Code erzeugen.
 3. Am PC im Ordner `jarvis claude`:
    ```powershell
-   python windows_agent.py --pair CODE --server https://194-15-36-70.sslip.io
+   python windows_agent.py --pair CODE --server https://jarvis.194-15-36-70.sslip.io
    ```
 4. Starten: Doppelklick auf `START_WINDOWS_AGENT.cmd` (oder `python windows_agent.py`).
 5. In der `.env` **am PC** die Projektordner freigeben: `JARVIS_ALLOWED_DIRS=C:\Pfad\zum\Projekt`
@@ -43,7 +43,7 @@ passwd
 Code erzeugen (Typ **Laptop**, Rechte **Benutzen**), dann:
 
 ```powershell
-python voice_client.py --pair CODE --server https://194-15-36-70.sslip.io
+python voice_client.py --pair CODE --server https://jarvis.194-15-36-70.sslip.io
 python voice_client.py
 ```
 
@@ -52,7 +52,7 @@ python voice_client.py
 Code erzeugen (Typ **iPhone**, Rechte **Benutzen**), dann am PC:
 
 ```powershell
-python linphone_jarvis.py --pair CODE --server https://194-15-36-70.sslip.io
+python linphone_jarvis.py --pair CODE --server https://jarvis.194-15-36-70.sslip.io
 python linphone_jarvis.py --ask-password
 ```
 
