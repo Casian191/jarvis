@@ -19,6 +19,31 @@ if systemctl list-unit-files caddy.service >/dev/null 2>&1; then
   systemctl disable --now caddy >/dev/null 2>&1 || true
 fi
 
+IP_CERT=/etc/letsencrypt-ip/live/jarvis-ip
+if [ -f "$IP_CERT/fullchain.pem" ]; then
+  # HTTPS direkt auf der IP (Zertifikat von deploy/ip_https.sh)
+  PORT_BLOCK="# https://${PUBLIC_IP}:${PUBLIC_PORT} – HTTPS direkt auf der IP
+server {
+    listen ${PUBLIC_PORT} ssl;
+    listen [::]:${PUBLIC_PORT} ssl;
+    server_name _;
+    ssl_certificate ${IP_CERT}/fullchain.pem;
+    ssl_certificate_key ${IP_CERT}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    error_page 497 =301 https://\$host:${PUBLIC_PORT}\$request_uri;
+    include /etc/nginx/jarvis-proxy.conf;
+}"
+else
+  # Ohne IP-Zertifikat: auf die HTTPS-Adresse (sslip) weiterleiten
+  PORT_BLOCK="# http://${PUBLIC_IP}:${PUBLIC_PORT} → https://${DOMAIN}
+server {
+    listen ${PUBLIC_PORT};
+    listen [::]:${PUBLIC_PORT};
+    server_name _;
+    return 301 https://${DOMAIN}\$request_uri;
+}"
+fi
+
 echo "==> nginx: Port ${PUBLIC_PORT} und ${DOMAIN}"
 cat > "$SITE" <<NGINX
 # JARVIS – erzeugt von /opt/jarvis/deploy/nginx.sh. Andere Seiten (z. B. tagesplan) bleiben unberührt.
@@ -27,14 +52,7 @@ map \$http_upgrade \$jarvis_connection {
     ''      close;
 }
 
-# http://${PUBLIC_IP}:${PUBLIC_PORT} → sicher weiterleiten auf https://${DOMAIN}
-# (für eine nackte IP gibt es kein vertrauenswürdiges Zertifikat, Browser zeigen sonst „Nicht sicher“)
-server {
-    listen ${PUBLIC_PORT};
-    listen [::]:${PUBLIC_PORT};
-    server_name _;
-    return 301 https://${DOMAIN}\$request_uri;
-}
+${PORT_BLOCK}
 
 # HTTPS-Adresse für Download-Links und iPhone: ${DOMAIN}
 server {
@@ -85,5 +103,5 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
 fi
 
 echo
-echo "JARVIS:            https://${DOMAIN}   (http://${PUBLIC_IP}:${PUBLIC_PORT} leitet dorthin weiter)"
+if [ -f "$IP_CERT/fullchain.pem" ]; then echo "JARVIS:            https://${PUBLIC_IP}:${PUBLIC_PORT}"; else echo "JARVIS:            https://${DOMAIN}   (http://${PUBLIC_IP}:${PUBLIC_PORT} leitet weiter)"; fi
 echo "iPhone-App:        https://${DOMAIN}/download   (HTTPS, auch für Mikrofon am Handy)"
