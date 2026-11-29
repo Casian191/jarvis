@@ -150,8 +150,8 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
  <form method="dialog" id="cfgform">
   <h2 style="color:var(--b2);font-size:17px">Einstellungen</h2>
   <p id="status">Nicht verbunden</p><label>Sprachgerät</label><select id="inputDevice"><option value="auto">Automatisch erkennen</option><option value="quest">Meta Quest 3S</option><option value="pc">PC</option><option value="iphone">iPhone</option><option value="android">Android-Handy</option></select><label>Ziel für Sprachaufträge</label><select id="device"><option value="pc">PC</option><option value="fire_tv">Fire TV</option><option value="quest">Meta Quest 3S</option><option value="iphone">iPhone-Kurzbefehl</option></select>
-  <button type="button" id="secondScreen">Kern auf zweitem Bildschirm öffnen</button><label for="key">Zugangscode · lokal automatisch</label>
-  <input id="key" type="password" placeholder="wird als Bearer-Token gesendet">
+  <button type="button" id="secondScreen">Kern auf zweitem Bildschirm öffnen</button><label for="key">Zugangscode (JARVIS_TOKEN vom Server)</label>
+  <input id="key" type="password" autocomplete="current-password" placeholder="48-stelligen Code einfügen – am eigenen PC automatisch">
   <div class="a"><button type="button" id="cancel">Abbrechen</button><button type="submit">Verbinden</button><button type="button" id="testvoice">Stimme testen</button><button type="button" id="newConversation">Neues Gespräch</button></div>
  <details><summary>Gespeichertes Gedächtnis</summary><div id="memoryList"></div></details><p class="hint">Ein neues Gespräch löscht keine Erinnerungen.</p>
   <details id="pairSection"><summary>Geräte koppeln</summary>
