@@ -8,7 +8,7 @@ PC_TOOLS={'open_camera','list_apps','open_app','open_url','search_web','device_i
           'screen_info','pc_click','pc_type_text','pc_media','list_dir','read_file','write_file',
           'edit_file','check_python','shutdown_pc','cancel_shutdown','capture_screen','list_allowed_folders',
           'internet_call_owner','project_overview','project_find_errors','search_code','git_status','git_diff',
-          'git_log','git_commit','run_tests'}
+          'git_log','git_commit','run_tests','create_folder','move_path'}
 # Werkzeuge, die länger als üblich dauern dürfen (Sekunden)
 TOOL_TIMEOUTS={'run_tests':300,'project_find_errors':60,'project_overview':30,'search_code':30,'git_commit':30}
 lock=threading.RLock()

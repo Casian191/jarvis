@@ -79,6 +79,35 @@ def write_file(path, content):
     return {'status': 'created', 'path': shown(target), 'characters': len(content)}
 
 
+def create_folder(path):
+    """Legt einen Ordner (auch mit Unterordnern) in einem freigegebenen Bereich an."""
+    target = safe_path(path)
+    if target.exists():
+        if target.is_dir():
+            return {'status': 'exists', 'path': shown(target)}
+        raise ValueError('Dort liegt bereits eine Datei mit diesem Namen.')
+    target.mkdir(parents=True)
+    return {'status': 'created', 'path': shown(target)}
+
+
+def move_path(source, destination):
+    """Verschiebt oder benennt eine Datei/einen Ordner um. Nie überschreiben, nur innerhalb freigegebener Ordner."""
+    origin, target = safe_path(source), safe_path(destination)
+    if not origin.exists():
+        raise ValueError('Quelle nicht gefunden.')
+    if origin in allowed_roots():
+        raise ValueError('Ein freigegebener Hauptordner selbst kann nicht verschoben werden.')
+    if target.exists() and target.is_dir():
+        target = safe_path(str(target / origin.name))
+    if target.exists():
+        raise ValueError('Am Ziel existiert schon etwas mit diesem Namen – nichts überschrieben.')
+    if origin.is_dir() and target.is_relative_to(origin):
+        raise ValueError('Ein Ordner kann nicht in sich selbst verschoben werden.')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    origin.rename(target)
+    return {'status': 'moved', 'from': shown(origin), 'to': shown(target)}
+
+
 def check_python(path):
     target = safe_path(path)
     if target.suffix != '.py':

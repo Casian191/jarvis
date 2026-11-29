@@ -191,12 +191,14 @@ async def run_forever():
 def main():
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description='JARVIS Windows-Agent')
-    parser.add_argument('--pair', metavar='CODE', help='Kopplungscode aus dem Dashboard')
+    parser.add_argument('--pair', metavar='CODE', nargs='?', const='', help='Kopplungscode aus dem Dashboard (ohne Wert: wird abgefragt)')
     parser.add_argument('--server', help='Adresse des JARVIS-Servers, z. B. https://dein-server.de')
     args = parser.parse_args()
     if os.name != 'nt':
         raise SystemExit('Der Windows-Agent läuft nur unter Windows.')
-    if args.pair:
+    if args.pair is not None:
+        if not args.pair:
+            args.pair = input('Kopplungscode aus dem Dashboard eingeben: ').strip()
         if not args.server:
             raise SystemExit('Bitte zusätzlich --server https://… angeben.')
         pair(args.pair, args.server)
