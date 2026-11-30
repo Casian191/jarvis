@@ -4,6 +4,22 @@ function finishOnPhone(){const selected=$('inputDevice').value;if(selected!=='au
 function secureAddress(){const h=location.hostname;return /^\d{1,3}(\.\d{1,3}){3}$/.test(h)?'https://jarvis.'+h.replace(/\./g,'-')+'.sslip.io/':'https://'+location.host+'/'}
 function showSecureLink(){if(window.isSecureContext||document.getElementById('secureLink'))return;const a=document.createElement('a');a.id='secureLink';a.href=secureAddress();a.textContent='🔒 Für Mikrofon und Sprache: '+secureAddress();a.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;background:#ff8549;color:#201109;text-decoration:none;border-radius:3px;font-weight:600';document.body.append(a)}
 showSecureLink();
+// Ersatz, wenn die Server-Spracherkennung (Groq) nicht verfügbar ist: eingebaute Browser-Erkennung.
+const BrowserSTT=window.SpeechRecognition||window.webkitSpeechRecognition;
+let useBrowserSTT=false,browserRec=null;
+function recognizeTurn(maxWait){
+  return new Promise(resolve=>{
+    const rec=new BrowserSTT();rec.lang='de-DE';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=1;
+    let done=false,text='';
+    const finish=value=>{if(done)return;done=true;clearTimeout(timer);browserRec=null;try{rec.stop()}catch(e){}resolve(value)};
+    rec.onresult=e=>{text=Array.from(e.results).map(r=>r[0].transcript).join(' ')};
+    rec.onend=()=>finish(text.trim()||null);
+    rec.onerror=e=>finish(['not-allowed','service-not-allowed'].includes(e.error)?{error:e.error}:(text.trim()||null));
+    const timer=setTimeout(()=>finish(text.trim()||null),Math.min(maxWait,30000));
+    browserRec=rec;voiceState(sleepingVoice?'Schlafmodus · wartet auf Aufwachen':'Ich höre zu … Sprich jetzt.');
+    try{rec.start()}catch(e){finish(null)}
+  });
+}
 let sleepingVoice=false,sleepAfter=45000,lastActivity=Date.now();
 let conversation=false, voiceGeneration=0, micStream=null, audioContext=null, recorder=null, meter=null;
 const voiceState=text=>$('voiceStatus').textContent=text;
@@ -28,7 +44,7 @@ function releaseMicrophone(){
   if(audioContext)audioContext.close().catch(()=>{});audioContext=null;
 }
 function stopConversation(){
-  conversation=false;voiceGeneration++;releaseMicrophone();
+  conversation=false;voiceGeneration++;releaseMicrophone();if(browserRec){try{browserRec.abort()}catch(e){}browserRec=null}
   if(speechAbort)speechAbort.abort();if(speechAudio)speechAudio.pause();if(speechFinish)speechFinish();
   $('talk').disabled=false;$('stop').disabled=true;voiceState('Sprachmodus aus');
 }
@@ -37,7 +53,7 @@ async function startConversation(){
   if(requestBusy)return voiceState('Bitte warten, bis die aktuelle Antwort fertig ist.');
   try{
     if(!window.isSecureContext){showSecureLink();throw Error('Mikrofon braucht HTTPS. Bitte die sichere Adresse öffnen (Link oben).')}
-    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Mikrofonaufnahme nicht verfügbar. Seite in Edge/Chrome unter localhost oder HTTPS öffnen.');
+    if(!BrowserSTT&&(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder))throw Error('Mikrofonaufnahme nicht verfügbar. Seite in Edge/Chrome unter localhost oder HTTPS öffnen.');
     const status=await api('status');if(!status.ai_configured)throw Error('KI-API-Key fehlt. In .env eintragen und JARVIS neu starten.');
     sleepAfter=(status.voice?.sleep_timeout||45)*1000;lastActivity=Date.now();
     if(sleepingVoice){sleepingVoice=false;try{await api('chat',{text:'Aufwachen Jarvis',session})}catch(e){}}
@@ -45,15 +61,30 @@ async function startConversation(){
     // Start TTS from the user's click to enable browser audio playback.
     await speakAnswer('Bereit, Sir.');
     while(conversation&&generation===voiceGeneration){
-      const blob=await recordTurn(generation,Math.max(1000,sleepAfter-(Date.now()-lastActivity)));
-      if(!conversation||generation!==voiceGeneration)break;
-      if(!blob){if(Date.now()-lastActivity>=sleepAfter){restMode('keine Aktivität');break}continue}
-      lastActivity=Date.now();
-      if(!sleepingVoice)voiceState('Ich verstehe deine Worte …');
-      const response=await fetch('/api/transcribe',{method:'POST',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':blob.type},body:blob});
-      const data=await response.json();if(!response.ok)throw Error(data.detail||'Spracherkennung fehlgeschlagen');
-      if(!conversation||generation!==voiceGeneration)break;
-      const text=(data.text||'').trim();if(!text)continue;
+      const remaining=Math.max(1000,sleepAfter-(Date.now()-lastActivity));let text='';
+      if(useBrowserSTT){
+        const heard=await recognizeTurn(remaining);
+        if(!conversation||generation!==voiceGeneration)break;
+        if(heard&&heard.error)throw Error('Mikrofon für die Spracherkennung blockiert. In den Browser-Einstellungen erlauben.');
+        if(!heard){if(Date.now()-lastActivity>=sleepAfter){restMode('keine Aktivität');break}continue}
+        text=heard.trim();lastActivity=Date.now();
+      }else{
+        const blob=await recordTurn(generation,remaining);
+        if(!conversation||generation!==voiceGeneration)break;
+        if(!blob){if(Date.now()-lastActivity>=sleepAfter){restMode('keine Aktivität');break}continue}
+        lastActivity=Date.now();
+        if(!sleepingVoice)voiceState('Ich verstehe deine Worte …');
+        const response=await fetch('/api/transcribe',{method:'POST',headers:{Authorization:'Bearer '+$('key').value,'Content-Type':blob.type},body:blob});
+        const data=await response.json();
+        if(!response.ok){
+          // Server-Erkennung gesperrt/defekt → auf Browser-Erkennung umschalten, falls vorhanden.
+          if(BrowserSTT&&response.status!==401){useBrowserSTT=true;voiceState('Server-Spracherkennung nicht verfügbar – nutze die Browser-Erkennung. Bitte noch einmal sprechen.');await speakAnswer('Bitte noch einmal, Sir.');continue}
+          throw Error(data.detail||'Spracherkennung fehlgeschlagen');
+        }
+        if(!conversation||generation!==voiceGeneration)break;
+        text=(data.text||'').trim();
+      }
+      if(!text)continue;
       if(/^(stopp|stop|gespräch beenden|stoppe das gespräch)[.!]?$/i.test(text)){stopConversation();break}
       if(!sleepingVoice)voiceState('JARVIS denkt …');await sendMessage(text,generation);
       lastActivity=Date.now();
