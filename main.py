@@ -453,12 +453,6 @@ async def dashboard():
     return FileResponse(ROOT / 'index.html')
 
 
-@app.get('/hud')
-async def hud():
-    """Schlankes HUD aus Sirs Vorlage (auch als Overlay: /hud?overlay=1)."""
-    return FileResponse(ROOT / 'hud.html')
-
-
 DOWNLOADS = ROOT / 'data' / 'downloads'
 
 
@@ -486,11 +480,6 @@ async def download_ipa():
     if not ipa.is_file():
         raise HTTPException(404, 'Die iPhone-App liegt noch nicht auf dem Server.')
     return FileResponse(ipa, media_type='application/octet-stream', filename='JARVIS.ipa')
-
-
-@app.get('/hud.js')
-async def hud_script():
-    return FileResponse(ROOT / 'hud.js', media_type='application/javascript')
 
 
 @app.get('/voice.js')

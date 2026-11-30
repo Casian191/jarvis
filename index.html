@@ -143,12 +143,13 @@ body.visual-only #hud{display:block;padding:0}body.visual-only #hud>*:not(#core)
   <div><b id="s-cores">–</b><span>Kerne</span></div>
  </footer>
 
- <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="sleepControl">Schlafmodus</button><button id="cfg">Einstellungen</button><button id="memoryOpen">Gedächtnis</button><button id="emotionOpen">Emotionen</button><a href="/hud" style="display:inline-flex;align-items:center;padding:0 14px;min-height:42px;border:1px solid var(--ln);color:var(--b2);text-decoration:none">HUD</a><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
+ <div id="bottom"><button id="talk">Sprachmodus starten</button><button id="stop" disabled>Beenden</button><button id="cfg">Einstellungen</button><button id="emergencyStop" title="Stopp JARVIS: bricht alle laufenden Aufträge ab">Stopp</button></div>
 <p id="privacyNote">Du sprichst, JARVIS antwortet. Audio zur Erkennung geht an den eingestellten KI-Anbieter; Conrad wird über Edge-TTS erzeugt. Bildschirmaufnahmen benötigen Freigabe. Linphone-Anrufe sind separat vom Dashboard.</p></main>
 
 <dialog id="dlg">
  <form method="dialog" id="cfgform">
   <h2 style="color:var(--b2);font-size:17px">Einstellungen</h2>
+  <div class="a" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px"><button type="button" id="sleepControl">Schlafmodus</button><button type="button" id="memoryOpen">Gedächtnis</button><button type="button" id="emotionOpen">Emotionen</button></div>
   <p id="status">Nicht verbunden</p><label>Sprachgerät</label><select id="inputDevice"><option value="auto">Automatisch erkennen</option><option value="quest">Meta Quest 3S</option><option value="pc">PC</option><option value="iphone">iPhone</option><option value="android">Android-Handy</option></select><label>Ziel für Sprachaufträge</label><select id="device"><option value="pc">PC</option><option value="fire_tv">Fire TV</option><option value="quest">Meta Quest 3S</option><option value="iphone">iPhone-Kurzbefehl</option></select>
   <button type="button" id="secondScreen">Kern auf zweitem Bildschirm öffnen</button><label for="loginPassword">Mit Passwort anmelden</label><div style="display:flex;gap:6px"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="dein JARVIS-Passwort" style="flex:1"><button type="button" id="loginButton">Anmelden</button></div><p id="loginNote" class="hint" aria-live="polite"></p><label for="key">Oder Zugangscode (JARVIS_TOKEN vom Server)</label>
   <input id="key" type="password" autocomplete="current-password" placeholder="48-stelligen Code einfügen – am eigenen PC automatisch">
@@ -265,5 +266,5 @@ frame();
 const syncChannel=new BroadcastChannel('jarvis-core');
 if(visualOnly){syncChannel.onmessage=e=>{state=e.data.state;$('voiceStatus').textContent=e.data.text;$('state').textContent=e.data.label;$('callState').textContent=e.data.call};}
 else setInterval(()=>syncChannel.postMessage({state,text:$('voiceStatus').textContent,label:$('state').textContent,call:$('callState').textContent}),250);
-$('secondScreen').onclick=()=>window.open('/hud?overlay=1','jarvis-core','popup,width=900,height=650');
+$('secondScreen').onclick=()=>window.open('/?core=1','jarvis-core','popup,width=900,height=650');
 </script><script src="/voice.js"></script><script src="/dashboard.js"></script><script src="/devices.js"></script><script src="/memory.js"></script><script src="/emotions.js"></script></body></html>
