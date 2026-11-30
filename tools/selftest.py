@@ -50,6 +50,17 @@ def main():
             wav.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * 440 * i / 16000))) for i in range(16000)))
         heard = httpx.post(base + '/api/transcribe', headers={**headers, 'Content-Type': 'audio/wav'}, content=buffer.getvalue(), timeout=60)
         print('Spracherkennung (/api/transcribe):', heard.status_code, heard.json())
+        if heard.status_code != 200 and key:
+            direct = httpx.post('https://api.groq.com/openai/v1/audio/transcriptions', headers={'Authorization': 'Bearer ' + key},
+                                files={'file': ('test.wav', buffer.getvalue(), 'audio/wav')},
+                                data={'model': 'whisper-large-v3-turbo', 'language': 'de'}, timeout=60)
+            try:
+                error = direct.json().get('error', {})
+            except ValueError:
+                error = {'message': direct.text[:300]}
+            print('Groq direkt:', direct.status_code, '| Code:', error.get('code'), '| Typ:', error.get('type'), '| Meldung:', error.get('message'))
+            models = httpx.get('https://api.groq.com/openai/v1/models', headers={'Authorization': 'Bearer ' + key}, timeout=15).json().get('data', [])
+            print('Sprachmodelle für diesen Key:', [m['id'] for m in models if 'whisper' in m['id']] or 'keine')
     if args.task:
         print('Auftrag:', args.task)
         answer = httpx.post(base + '/api/chat', headers=headers, timeout=180,
