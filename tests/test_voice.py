@@ -36,6 +36,17 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(response.json(), {'text': 'Hallo JARVIS'})
             self.assertEqual(post.call_args.kwargs['data']['language'], 'de')
 
+    def test_blocked_model_falls_back_and_explains(self):
+        blocked = main.httpx.Response(403, json={'error': {'code': 'model_permission_blocked_project', 'type': 'permissions_error'}})
+        ok = main.httpx.Response(200, json={'text': 'Hallo'})
+        with patch.dict(os.environ, {'JARVIS_AI_PROVIDER': 'groq', 'GROQ_API_KEY': 'test'}),              patch('main.httpx.AsyncClient.post', new=AsyncMock(side_effect=[blocked, ok])) as post:
+            response = self.client.post('/api/transcribe', headers=self.headers, content=b'a' * 200)
+        self.assertEqual(response.json(), {'text': 'Hallo'})
+        self.assertEqual(post.call_args_list[1].kwargs['data']['model'], 'whisper-large-v3')
+        with patch.dict(os.environ, {'JARVIS_AI_PROVIDER': 'groq', 'GROQ_API_KEY': 'test'}),              patch('main.httpx.AsyncClient.post', new=AsyncMock(return_value=blocked)):
+            response = self.client.post('/api/transcribe', headers=self.headers, content=b'a' * 200)
+        self.assertIn('console.groq.com/settings/project/limits', response.json()['detail'])
+
     def test_script_served(self):
         self.assertEqual(self.client.get('/voice.js').status_code, 200)
 

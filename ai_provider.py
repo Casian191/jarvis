@@ -51,7 +51,9 @@ def settings():
         return {'name':'Groq','provider':provider,'base':'https://api.groq.com/openai/v1',
                 'key':os.environ.get('GROQ_API_KEY',''),'key_var':'GROQ_API_KEY',
                 'chat':os.environ.get('GROQ_MODEL','openai/gpt-oss-20b'),
-                'transcribe':'whisper-large-v3-turbo','vision':os.environ.get('GROQ_VISION_MODEL','qwen/qwen3.8-27b')}
+                'transcribe':os.environ.get('GROQ_STT_MODEL','whisper-large-v3-turbo'),
+                'transcribe_fallbacks':['whisper-large-v3-turbo','whisper-large-v3'],
+                'vision':os.environ.get('GROQ_VISION_MODEL','qwen/qwen3.8-27b')}
     raise ValueError('JARVIS_AI_PROVIDER muss openai oder groq sein.')
 
 
@@ -94,5 +96,8 @@ def error_message(response,name,operation):
         retry = response.headers.get('retry-after', '')
         wait = (' Erneut versuchen nach '+retry+' Sekunden.') if retry.isdigit() else ' Bitte später erneut versuchen.'
         return name+': '+category+period+' vom API-Anbieter gemeldet (HTTP 429), Sir.'+wait
+    if response.status_code==403 and 'blocked' in str(code):
+        return (name+': Das Modell ist in den Groq-Projekteinstellungen gesperrt, Sir. Unter '
+                'console.groq.com/settings/project/limits freischalten (z. B. whisper-large-v3-turbo).')
     if response.status_code==401:return name+': API-Key wurde abgelehnt, Sir. Schlüssel in .env prüfen und JARVIS neu starten.'
     return name+': '+operation+' fehlgeschlagen (HTTP '+str(response.status_code)+'), Sir.'

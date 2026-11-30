@@ -544,10 +544,16 @@ async def transcribe(request: Request):
         raise HTTPException(400, 'Keine Audioaufnahme erhalten.')
     try:
         async with httpx.AsyncClient(timeout=35) as client:
-            result = await client.post(ai['base']+'/audio/transcriptions',
-                headers={'Authorization': 'Bearer ' + key},
-                files={'file': ('voice.' + extensions[media], b''.join(chunks), media)},
-                data={'model': ai['transcribe'], 'language': 'de', 'response_format': 'json'})
+            audio = b''.join(chunks)
+            models = [ai['transcribe']] + [m for m in ai.get('transcribe_fallbacks', []) if m != ai['transcribe']]
+            for model in models:
+                result = await client.post(ai['base']+'/audio/transcriptions',
+                    headers={'Authorization': 'Bearer ' + key},
+                    files={'file': ('voice.' + extensions[media], audio, media)},
+                    data={'model': model, 'language': 'de', 'response_format': 'json'})
+                # Ist ein Sprachmodell im Groq-Projekt gesperrt, das nächste versuchen.
+                if result.status_code != 403:
+                    break
         if result.status_code != 200:
             raise HTTPException(429 if result.status_code==429 else 502, ai_provider.error_message(result,ai['name'],'Spracherkennung'))
         return {'text': result.json().get('text', '')[:8000]}
