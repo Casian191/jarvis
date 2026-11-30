@@ -26,6 +26,7 @@ def load_env():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--task')
+    parser.add_argument('--voice', action='store_true', help='Stimme und Spracherkennung prüfen')
     args = parser.parse_args()
     env = load_env()
     base = 'http://127.0.0.1:' + env.get('JARVIS_PORT', '8000')
@@ -38,6 +39,17 @@ def main():
     if status.status_code == 200:
         pc = next((d for d in status.json()['devices'] if d['id'] == 'pc'), {})
         print('PC-Agent:', pc.get('status'), '| Quelle:', pc.get('source', '-'))
+    if args.voice:
+        speech = httpx.post(base + '/api/speak', headers=headers, json={'text': 'Systeme bereit, Sir.'}, timeout=60)
+        print('Stimme (/api/speak):', speech.status_code, speech.headers.get('content-type'), len(speech.content), 'Bytes',
+              '' if speech.status_code == 200 else speech.json().get('detail'))
+        import io, math, struct, wave
+        buffer = io.BytesIO()
+        with wave.open(buffer, 'wb') as wav:
+            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+            wav.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * 440 * i / 16000))) for i in range(16000)))
+        heard = httpx.post(base + '/api/transcribe', headers={**headers, 'Content-Type': 'audio/wav'}, content=buffer.getvalue(), timeout=60)
+        print('Spracherkennung (/api/transcribe):', heard.status_code, heard.json())
     if args.task:
         print('Auftrag:', args.task)
         answer = httpx.post(base + '/api/chat', headers=headers, timeout=180,
